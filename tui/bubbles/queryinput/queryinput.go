@@ -25,6 +25,9 @@ func New(jqtheme theme.Theme) Bubble {
 	s.containerStyle.BorderForeground(jqtheme.Primary)
 	ti := textinput.New()
 	ti.Focus()
+	ts := ti.Styles()
+	ts.Cursor.Color = nil // reverse video in the terminal's own colors, as in v1
+	ti.SetStyles(ts)
 	ti.Prompt = lipgloss.NewStyle().Bold(true).Foreground(jqtheme.Secondary).Render("jq > ")
 
 	return Bubble{
