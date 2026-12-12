@@ -16,7 +16,7 @@ import (
 )
 
 var rootCmd = &cobra.Command{
-	Version: "0.9.0",
+	Version: "0.8.0",
 	Use:     "jqp [query]",
 	Short:   "jqp is a TUI to explore jq",
 	Long: `jqp is a terminal user interface (TUI) for exploring the jq command line utility.
@@ -67,17 +67,11 @@ You can provide the input JSON or NDJSON either through a file or via standard i
 		// JSON output. An unset or non-positive value falls back to the default.
 		indent := viper.GetInt(configKeysName.indent)
 
-		// mouse enables clicking to focus panels and wheel scrolling under the
-		// pointer. It is on unless the config sets it to false.
-		viper.SetDefault(configKeysName.mouse, true)
-		mouse := viper.GetBool(configKeysName.mouse)
-
 		if isInputFromPipe() {
-			stdin, err := streamToBytes(os.Stdin)
-			if err != nil {
-				return err
-			}
-			bubble, err := jqplayground.New(stdin, "STDIN", query, jqtheme, indent, mouse)
+			// Seed with empty input so the frontend renders immediately instead
+			// of waiting for stdin to reach EOF. Lines are read incrementally
+			// by the jqplayground bubble (e.g. `tail -f logs.json | jqp`).
+			bubble, err := jqplayground.New([]byte{}, "STDIN", query, jqtheme, indent, os.Stdin)
 			if err != nil {
 				return err
 			}
@@ -111,7 +105,7 @@ You can provide the input JSON or NDJSON either through a file or via standard i
 			return err
 		}
 
-		bubble, err := jqplayground.New(data, fi.Name(), query, jqtheme, indent, mouse)
+		bubble, err := jqplayground.New(data, fi.Name(), query, jqtheme, indent, nil)
 		if err != nil {
 			return err
 		}
@@ -179,13 +173,11 @@ var configKeysName = struct {
 	themeOverrides string
 	styleOverrides string
 	indent         string
-	mouse          string
 }{
 	themeName:      "theme.name",
 	themeOverrides: "theme.chromaStyleOverrides",
 	styleOverrides: "theme.styleOverrides",
 	indent:         "indent",
-	mouse:          "mouse",
 }
 
 var cfgFile string
