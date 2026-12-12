@@ -2,11 +2,11 @@ package output
 
 import (
 	"fmt"
-	"strings"
+	"image/color"
 
-	"github.com/charmbracelet/bubbles/viewport"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/viewport"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/noahgorstein/jqp/tui/theme"
 )
@@ -24,7 +24,7 @@ func New(jqtheme theme.Theme) Bubble {
 	styles := DefaultStyles()
 	styles.containerStyle = styles.containerStyle.BorderForeground(jqtheme.Inactive)
 	styles.infoStyle = styles.infoStyle.BorderForeground(jqtheme.Inactive)
-	v := viewport.New(1, 1)
+	v := viewport.New()
 	b := Bubble{
 		Styles:   styles,
 		viewport: v,
@@ -33,9 +33,9 @@ func New(jqtheme theme.Theme) Bubble {
 	return b
 }
 
-func (b *Bubble) SetBorderColor(color lipgloss.TerminalColor) {
-	b.Styles.containerStyle = b.Styles.containerStyle.BorderForeground(color)
-	b.Styles.infoStyle = b.Styles.infoStyle.BorderForeground(color)
+func (b *Bubble) SetBorderColor(c color.Color) {
+	b.Styles.containerStyle = b.Styles.containerStyle.BorderForeground(c)
+	b.Styles.infoStyle = b.Styles.infoStyle.BorderForeground(c)
 }
 
 func (b *Bubble) SetSize(width, height int) {
@@ -43,11 +43,11 @@ func (b *Bubble) SetSize(width, height int) {
 	b.height = height
 
 	b.Styles.containerStyle = b.Styles.containerStyle.
-		Width(width - b.Styles.containerStyle.GetHorizontalFrameSize()/2).
-		Height(height - b.Styles.containerStyle.GetVerticalFrameSize())
+		Width(width - b.Styles.containerStyle.GetHorizontalFrameSize()/2 + b.Styles.containerStyle.GetHorizontalBorderSize()).
+		Height(height - b.Styles.containerStyle.GetVerticalFrameSize() + b.Styles.containerStyle.GetVerticalBorderSize())
 
-	b.viewport.Width = width - b.Styles.containerStyle.GetHorizontalFrameSize()
-	b.viewport.Height = height - b.Styles.containerStyle.GetVerticalFrameSize() - 3
+	b.viewport.SetWidth(width - b.Styles.containerStyle.GetHorizontalFrameSize())
+	b.viewport.SetHeight(height - b.Styles.containerStyle.GetVerticalFrameSize() - 3)
 }
 
 func (b *Bubble) GetContent() string {
@@ -56,7 +56,7 @@ func (b *Bubble) GetContent() string {
 
 func (b *Bubble) SetContent(content string) {
 	b.content = content
-	wrappedContent := lipgloss.NewStyle().Width(b.viewport.Width - 1).Render(content)
+	wrappedContent := lipgloss.NewStyle().Width(b.viewport.Width() - 1).Render(content)
 
 	b.viewport.SetContent(wrappedContent)
 }
@@ -69,9 +69,7 @@ func (b Bubble) View() string {
 	scrollPercent := fmt.Sprintf("%3.f%%", b.viewport.ScrollPercent()*100)
 
 	info := b.Styles.infoStyle.Render(fmt.Sprintf("%s | %s", lipgloss.NewStyle().Italic(true).Render("output"), scrollPercent))
-	line := strings.Repeat(" ", max(0, b.viewport.Width-lipgloss.Width(info)))
-
-	footer := lipgloss.JoinHorizontal(lipgloss.Center, line, info)
+	footer := lipgloss.PlaceHorizontal(b.viewport.Width(), lipgloss.Right, info)
 	content := lipgloss.JoinVertical(lipgloss.Left, b.viewport.View(), footer)
 
 	return b.Styles.containerStyle.Render(content)

@@ -1,7 +1,7 @@
 package statusbar
 
 import (
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 )
 
 type styles struct {

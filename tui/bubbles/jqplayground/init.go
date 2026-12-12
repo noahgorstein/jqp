@@ -1,7 +1,7 @@
 package jqplayground
 
 import (
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/noahgorstein/jqp/tui/utils"
 )
