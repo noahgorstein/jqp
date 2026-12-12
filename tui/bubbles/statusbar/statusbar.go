@@ -3,7 +3,7 @@ package statusbar
 import (
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/noahgorstein/jqp/tui/theme"
 )
@@ -42,6 +42,7 @@ func (b Bubble) Update(msg tea.Msg) (Bubble, tea.Cmd) {
 		b.hideStatusMessage()
 	case tea.WindowSizeMsg:
 		b.SetSize(msg.Width)
+	default:
 	}
 	return b, tea.Batch(cmd)
 }

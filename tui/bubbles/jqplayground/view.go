@@ -1,12 +1,19 @@
 package jqplayground
 
 import (
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/noahgorstein/jqp/tui/bubbles/state"
 )
 
-func (b Bubble) View() string {
+func (b Bubble) View() tea.View {
+	v := tea.NewView(b.render())
+	v.AltScreen = true
+	return v
+}
+
+func (b Bubble) render() string {
 	var inputoutput []string
 
 	if b.showInputPanel {

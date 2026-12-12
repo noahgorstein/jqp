@@ -3,10 +3,11 @@ package jqplayground
 import (
 	"context"
 	"fmt"
+	"image/color"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/noahgorstein/jqp/tui/bubbles/inputdata"
 	"github.com/noahgorstein/jqp/tui/bubbles/state"
@@ -58,7 +59,7 @@ func (b *Bubble) handleMessage(msg tea.Msg, cmds *[]tea.Cmd) {
 		b.isJSONLines = msg.isJSONLines
 	case tea.WindowSizeMsg:
 		b.handleWindowSizeMsg(msg)
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		b.handleKeyMsg(msg, cmds)
 	case initialQueryMsg:
 		b.executeQuery(cmds)
@@ -117,18 +118,18 @@ func (b *Bubble) handleWindowSizeMsg(msg tea.WindowSizeMsg) {
 	b.output.SetContent(b.output.GetContent())
 }
 
-func (b *Bubble) handleKeyMsg(msg tea.KeyMsg, cmds *[]tea.Cmd) {
-	keyHandlers := map[tea.KeyType]func(){
-		tea.KeyCtrlC:    func() { b.handleCtrlC(cmds) },
-		tea.KeyTab:      b.handleTab,
-		tea.KeyShiftTab: b.handleShiftTab,
-		tea.KeyEsc:      b.handleEsc,
-		tea.KeyEnter:    func() { b.handleEnter(cmds) },
-		tea.KeyCtrlS:    b.handleCtrlS,
-		tea.KeyCtrlY:    func() { b.handleCtrlY(cmds) },
-		tea.KeyCtrlT:    b.handleCtrlT,
+func (b *Bubble) handleKeyMsg(msg tea.KeyPressMsg, cmds *[]tea.Cmd) {
+	keyHandlers := map[string]func(){
+		"ctrl+c":    func() { b.handleCtrlC(cmds) },
+		"tab":       b.handleTab,
+		"shift+tab": b.handleShiftTab,
+		"esc":       b.handleEsc,
+		"enter":     func() { b.handleEnter(cmds) },
+		"ctrl+s":    b.handleCtrlS,
+		"ctrl+y":    func() { b.handleCtrlY(cmds) },
+		"ctrl+t":    b.handleCtrlT,
 	}
-	if handler, ok := keyHandlers[msg.Type]; ok {
+	if handler, ok := keyHandlers[msg.String()]; ok {
 		handler()
 	}
 }
@@ -285,7 +286,7 @@ func (b *Bubble) updateActiveComponent(cmds *[]tea.Cmd) {
 	}
 }
 
-func (b *Bubble) setComponentBorderColors(query, input, output lipgloss.Color) {
+func (b *Bubble) setComponentBorderColors(query, input, output color.Color) {
 	b.queryinput.SetBorderColor(query)
 	b.inputdata.SetBorderColor(input)
 	b.output.SetBorderColor(output)

@@ -2,20 +2,21 @@
 package utils
 
 import (
-	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
+	"os"
+
+	"github.com/charmbracelet/colorprofile"
 )
 
-var termenvChromaTerminal = map[termenv.Profile]string{
-	termenv.Ascii:     "terminal",
-	termenv.ANSI:      "terminal16",
-	termenv.ANSI256:   "terminal256",
-	termenv.TrueColor: "terminal16m",
+var colorProfileChromaTerminal = map[colorprofile.Profile]string{
+	colorprofile.ASCII:     "terminal",
+	colorprofile.ANSI:      "terminal16",
+	colorprofile.ANSI256:   "terminal256",
+	colorprofile.TrueColor: "terminal16m",
 }
 
 // returns a string used for chroma syntax highlighting
 func getTerminalColorSupport() string {
-	if chroma, ok := termenvChromaTerminal[lipgloss.ColorProfile()]; ok {
+	if chroma, ok := colorProfileChromaTerminal[colorprofile.Detect(os.Stdout, os.Environ())]; ok {
 		return chroma
 	}
 	return "terminal"

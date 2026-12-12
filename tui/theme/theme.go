@@ -1,11 +1,13 @@
 package theme
 
 import (
+	"image/color"
+	"os"
 	"strings"
 
+	"charm.land/lipgloss/v2"
 	"github.com/alecthomas/chroma/v2"
 	"github.com/alecthomas/chroma/v2/styles"
-	"github.com/charmbracelet/lipgloss"
 )
 
 type CustomTheme struct {
@@ -24,7 +26,7 @@ var CustomThemeKeys = CustomTheme{
 	Error:     "error",
 }
 
-const (
+var (
 	BLUE  = lipgloss.Color("69")
 	PINK  = lipgloss.Color("#F25D94")
 	GREY  = lipgloss.Color("240")
@@ -33,11 +35,11 @@ const (
 )
 
 type Theme struct {
-	Primary     lipgloss.Color
-	Secondary   lipgloss.Color
-	Inactive    lipgloss.Color
-	Success     lipgloss.Color
-	Error       lipgloss.Color
+	Primary     color.Color
+	Secondary   color.Color
+	Inactive    color.Color
+	Success     color.Color
+	Error       color.Color
 	ChromaStyle *chroma.Style
 }
 
@@ -50,7 +52,7 @@ func getDefaultTheme() Theme {
 		Error:       RED,
 		ChromaStyle: styles.Get("paraiso-light"),
 	}
-	if lipgloss.HasDarkBackground() {
+	if hasDarkBackground() {
 		theme.ChromaStyle = styles.Get("vim")
 	}
 	return theme
@@ -502,10 +504,21 @@ func (t *Theme) SetOverrides(overrides map[string]string) {
 	t.Error = customColorOrDefault(overrides[CustomThemeKeys.Error], t.Error)
 }
 
-func customColorOrDefault(color string, def lipgloss.Color) lipgloss.Color {
-	if color == "" {
+func customColorOrDefault(c string, def color.Color) color.Color {
+	if c == "" {
 		return def
 	}
 
-	return lipgloss.Color(color)
+	return lipgloss.Color(c)
+}
+
+// hasDarkBackground queries the terminal directly, since stdin may be piped
+// JSON. It assumes a dark background when there is no terminal to ask.
+func hasDarkBackground() bool {
+	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
+	if err != nil {
+		return true
+	}
+	defer tty.Close()
+	return lipgloss.HasDarkBackground(tty, tty)
 }
