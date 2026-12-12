@@ -10,6 +10,9 @@ import (
 func (b Bubble) View() tea.View {
 	v := tea.NewView(b.render())
 	v.AltScreen = true
+	if b.mouse {
+		v.MouseMode = tea.MouseModeCellMotion
+	}
 	return v
 }
 

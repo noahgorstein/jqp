@@ -551,6 +551,11 @@
             "description": "Number of spaces used to indent prettified JSON output (defaults to 4)\nhttps://github.com/noahgorstein/jqp?tab=readme-ov-file#indentation",
             "type": "integer",
             "minimum": 1
+        },
+        "mouse": {
+            "title": "mouse",
+            "description": "Enable mouse support: click a panel to focus it and scroll the panel under the pointer (defaults to true)\nhttps://github.com/noahgorstein/jqp?tab=readme-ov-file#mouse",
+            "type": "boolean"
         }
     },
     "minProperties": 1,

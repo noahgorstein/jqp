@@ -125,6 +125,7 @@ theme:
   chromaStyleOverrides: # override parts of the chroma style
     kc: "#009900 underline" # keys use the chroma short names
 indent: 2 # number of spaces used to indent JSON (defaults to 4)
+mouse: false # turn off mouse support (defaults to true)
 ```
 
 ## Indentation
@@ -133,6 +134,16 @@ By default, `jqp` indents the input data and query results with 4 spaces. You ca
 
 ```yaml
 indent: 2
+```
+
+## Mouse
+
+Click the query box or either panel to focus it, the same as pressing `tab`. The mouse wheel scrolls whichever panel is under the pointer.
+
+While mouse support is on, your terminal passes clicks and drags to `jqp`, so hold a modifier key to select text: `Shift` in most terminals, or `Option` in iTerm2. To turn mouse support off and select text with a plain drag, set `mouse` to `false` in your [configuration file](#configuration).
+
+```yaml
+mouse: false
 ```
 
 ## Themes

@@ -64,6 +64,8 @@ func (b *Bubble) handleMessage(msg tea.Msg, cmds *[]tea.Cmd) {
 		b.handleWindowSizeMsg(msg)
 	case tea.KeyPressMsg:
 		b.handleKeyMsg(msg, cmds)
+	case tea.MouseClickMsg:
+		b.handleClick(msg)
 	case initialQueryMsg:
 		b.executeQuery(cmds)
 	case queryResultMsg:
@@ -350,7 +352,12 @@ func (b *Bubble) updateComponents(msg tea.Msg, cmds *[]tea.Cmd) {
 		},
 	}
 
-	if updateFunc, ok := dispatch[b.state]; ok {
+	// The wheel scrolls the panel under the pointer, not the focused one.
+	target, ok := b.state, true
+	if wheel, isWheel := msg.(tea.MouseWheelMsg); isWheel {
+		target, ok = b.panelAt(wheel.Mouse())
+	}
+	if updateFunc, found := dispatch[target]; ok && found {
 		updateFunc(msg, cmds)
 	}
 
@@ -360,4 +367,40 @@ func (b *Bubble) updateComponents(msg tea.Msg, cmds *[]tea.Cmd) {
 	b.help, cmd = b.help.Update(msg)
 	*cmds = append(*cmds, cmd)
 
+}
+
+// panelAt returns the panel drawn at the mouse position, measured from the
+// rendered components so it stays in step with the layout in render.
+func (b Bubble) panelAt(m tea.Mouse) (state.State, bool) {
+	queryHeight := lipgloss.Height(b.queryinput.View())
+	if m.Y < queryHeight {
+		return state.Query, true
+	}
+	if m.Y >= queryHeight+lipgloss.Height(b.output.View()) {
+		return state.Query, false
+	}
+	if m.X < b.inputPanelWidth() {
+		return state.Input, true
+	}
+	return state.Output, true
+}
+
+func (b Bubble) inputPanelWidth() int {
+	if !b.showInputPanel {
+		return 0
+	}
+	return lipgloss.Width(b.inputdata.View())
+}
+
+// clickable lists the states in which a click may move focus.
+var clickable = map[state.State]bool{state.Query: true, state.Input: true, state.Output: true}
+
+// handleClick focuses the panel under a left click, like tab does.
+func (b *Bubble) handleClick(msg tea.MouseClickMsg) {
+	if msg.Button != tea.MouseLeft || !clickable[b.state] {
+		return
+	}
+	if panel, ok := b.panelAt(msg.Mouse()); ok {
+		b.state = panel
+	}
 }

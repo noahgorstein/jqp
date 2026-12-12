@@ -1,8 +1,6 @@
 package jqplayground
 
 import (
-	"bufio"
-	"io"
 	"os"
 	"time"
 
@@ -35,21 +33,16 @@ type Bubble struct {
 	cancel           func()
 	theme            theme.Theme
 	indent           int
+	mouse            bool
 	ExitMessage      string
 	isJSONLines      bool
 	showInputPanel   bool
-	stdinReader      *bufio.Reader
 }
 
-func New(inputJSON []byte, filename string, query string, jqtheme theme.Theme, indent int, stdin io.Reader) (Bubble, error) {
+func New(inputJSON []byte, filename string, query string, jqtheme theme.Theme, indent int, mouse bool) (Bubble, error) {
 	workingDirectory, err := os.Getwd()
 	if err != nil {
 		return Bubble{}, err
-	}
-
-	var stdinReader *bufio.Reader
-	if stdin != nil {
-		stdinReader = bufio.NewReader(stdin)
 	}
 
 	sb := statusbar.New(jqtheme)
@@ -78,8 +71,8 @@ func New(inputJSON []byte, filename string, query string, jqtheme theme.Theme, i
 		fileselector:     fs,
 		theme:            jqtheme,
 		indent:           indent,
+		mouse:            mouse,
 		showInputPanel:   true,
-		stdinReader:      stdinReader,
 	}
 	return b, nil
 }
