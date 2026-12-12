@@ -2,8 +2,10 @@ package jqplayground
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image/color"
+	"io"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/noahgorstein/jqp/tui/bubbles/inputdata"
 	"github.com/noahgorstein/jqp/tui/bubbles/state"
+	"github.com/noahgorstein/jqp/tui/utils"
 )
 
 func (b Bubble) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -77,6 +80,8 @@ func (b *Bubble) handleMessage(msg tea.Msg, cmds *[]tea.Cmd) {
 		b.handleInvalidInput(cmds)
 	case inputdata.ReadyMsg:
 		b.state = state.Query
+	case stdinLineMsg:
+		b.handleStdinLineMsg(msg, cmds)
 	}
 }
 
@@ -108,6 +113,29 @@ func (b *Bubble) handleErrorMsg(msg errorMsg, cmds *[]tea.Cmd) {
 		b.state = state.Query
 	}
 	*cmds = append(*cmds, b.statusbar.NewStatusMessage(msg.error.Error(), false))
+}
+
+func (b *Bubble) handleStdinLineMsg(msg stdinLineMsg, cmds *[]tea.Cmd) {
+	if len(msg.line) > 0 {
+		// Detect the input format from the first real line when streaming
+		// from an empty seed (e.g. an empty file being tailed).
+		if !b.isJSONLines && utils.IsValidJSON(msg.line) == nil {
+			b.isJSONLines = true
+		}
+		b.inputdata.AppendInputJSON(msg.line)
+		*cmds = append(*cmds, b.inputdata.RefreshContentCmd(b.isJSONLines))
+		if b.queryinput.GetInputValue() != "" && (b.state == state.Query || b.state == state.Running) {
+			b.executeQuery(cmds)
+		}
+	}
+	if msg.err == nil {
+		// Keep reading the next line from stdin.
+		*cmds = append(*cmds, readStdinLineCmd(b.stdinReader))
+	} else if !errors.Is(msg.err, io.EOF) {
+		*cmds = append(*cmds, func() tea.Msg {
+			return errorMsg{error: msg.err}
+		})
+	}
 }
 
 func (b *Bubble) handleWindowSizeMsg(msg tea.WindowSizeMsg) {
@@ -221,6 +249,10 @@ func (b *Bubble) handleEsc() {
 func (b *Bubble) executeQuery(cmds *[]tea.Cmd) {
 	b.queryinput.RotateHistory()
 	b.state = state.Running
+	if b.cancel != nil {
+		b.cancel()
+		b.cancel = nil
+	}
 	var ctx context.Context
 	ctx, b.cancel = context.WithCancel(context.Background())
 	*cmds = append(*cmds, b.executeQueryCommand(ctx))

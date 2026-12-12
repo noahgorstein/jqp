@@ -1,6 +1,7 @@
 package jqplayground
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -29,6 +30,24 @@ type writeToFileMsg struct{}
 type copyQueryToClipboardMsg struct{}
 
 type copyResultsToClipboardMsg struct{}
+
+// stdinLineMsg is delivered when a new line is read from streaming stdin.
+// It carries the raw line bytes (including the trailing newline, when present)
+// and any error encountered while reading (e.g. io.EOF at end of stream).
+type stdinLineMsg struct {
+	line []byte
+	err  error
+}
+
+// readStdinLineCmd reads a single line from the bubble's persistent stdin reader
+// and returns it as a stdinLineMsg. The caller is responsible for re-invoking it
+// to keep reading subsequent lines until the stream ends.
+func readStdinLineCmd(stdin *bufio.Reader) tea.Cmd {
+	return func() tea.Msg {
+		line, err := stdin.ReadBytes('\n')
+		return stdinLineMsg{line: line, err: err}
+	}
+}
 
 // processQueryResults iterates through the results of a gojq query on the provided JSON object
 // and appends the formatted results to the provided string builder.

@@ -36,17 +36,37 @@ func (b Bubble) Init() tea.Cmd {
 	var cmds []tea.Cmd
 
 	// validate input data
-	_, isJSONLines, err := utils.IsValidInput(b.inputdata.GetInputJSON())
-	if err != nil {
-		return func() tea.Msg {
-			return invalidInputMsg{}
+	//
+	// When streaming from stdin the input may start empty (e.g. an empty file
+	// being tailed), so allow that and wait for the first line to arrive
+	// instead of failing immediately.
+	inputJSON := b.inputdata.GetInputJSON()
+	var isJSONLines bool
+	if len(inputJSON) == 0 && b.stdinReader != nil {
+		isJSONLines = false
+	} else {
+		var err error
+		_, isJSONLines, err = utils.IsValidInput(inputJSON)
+		if err != nil {
+			return func() tea.Msg {
+				return invalidInputMsg{}
+			}
 		}
 	}
 
 	// initialize rest of app
-	cmds = append(cmds, b.queryinput.Init(), b.inputdata.Init(isJSONLines), setupCmd(isJSONLines))
-	if b.queryinput.GetInputValue() != "" {
-		cmds = append(cmds, initialQueryCmd(b.queryinput.GetInputValue()))
+	setup := []tea.Cmd{b.queryinput.Init(), b.inputdata.Init(isJSONLines), setupCmd(isJSONLines)}
+	// When streaming from an empty seed there is nothing to query yet; the
+	// first line arriving from stdin will trigger the initial query.
+	if b.queryinput.GetInputValue() != "" && !(b.stdinReader != nil && len(inputJSON) == 0) {
+		setup = append(setup, initialQueryCmd(b.queryinput.GetInputValue()))
 	}
-	return tea.Sequence(cmds...)
+	cmds = append(cmds, tea.Sequence(setup...))
+
+	// When streaming from stdin, keep reading lines in the background so the
+	// frontend renders in realtime instead of waiting for EOF.
+	if b.stdinReader != nil {
+		cmds = append(cmds, readStdinLineCmd(b.stdinReader))
+	}
+	return tea.Batch(cmds...)
 }

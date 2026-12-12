@@ -68,11 +68,10 @@ You can provide the input JSON or NDJSON either through a file or via standard i
 		indent := viper.GetInt(configKeysName.indent)
 
 		if isInputFromPipe() {
-			stdin, err := streamToBytes(os.Stdin)
-			if err != nil {
-				return err
-			}
-			bubble, err := jqplayground.New(stdin, "STDIN", query, jqtheme, indent)
+			// Seed with empty input so the frontend renders immediately instead
+			// of waiting for stdin to reach EOF. Lines are read incrementally
+			// by the jqplayground bubble (e.g. `tail -f logs.json | jqp`).
+			bubble, err := jqplayground.New([]byte{}, "STDIN", query, jqtheme, indent, os.Stdin)
 			if err != nil {
 				return err
 			}
@@ -106,7 +105,7 @@ You can provide the input JSON or NDJSON either through a file or via standard i
 			return err
 		}
 
-		bubble, err := jqplayground.New(data, fi.Name(), query, jqtheme, indent)
+		bubble, err := jqplayground.New(data, fi.Name(), query, jqtheme, indent, nil)
 		if err != nil {
 			return err
 		}

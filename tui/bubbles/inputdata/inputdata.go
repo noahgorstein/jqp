@@ -55,6 +55,13 @@ func (b Bubble) GetInputJSON() []byte {
 	return b.inputJSON
 }
 
+// AppendInputJSON appends new data to the existing input and is used to
+// update the displayed data when streaming input (e.g. `tail -f | jqp`) arrives
+// after the app has already been opened.
+func (b *Bubble) AppendInputJSON(data []byte) {
+	b.inputJSON = append(b.inputJSON, data...)
+}
+
 func (b Bubble) GetHighlightedInputJSON() []byte {
 	return b.highlightedJSON.Bytes()
 }
@@ -105,6 +112,14 @@ func (b Bubble) prettifyContentCmd(sub chan setPrettifiedContentMsg, isJSONLines
 		sub <- setPrettifiedContentMsg{Content: prettifiedData}
 		return nil
 	}
+}
+
+// refreshContentCmd re-prettifies the current input and pushes it to the viewport.
+// It is used to refresh the input panel when new data arrives while streaming.
+func (b Bubble) RefreshContentCmd(isJSONLines bool) tea.Cmd {
+	return tea.Batch(
+		b.prettifyContentCmd(b.setInitialContentSub, isJSONLines),
+		waitForPrettifiedContent(b.setInitialContentSub))
 }
 
 // A command that waits for a setPrettifiedContentMsg on a channel.
