@@ -30,3 +30,6 @@ changelog:
     exclude:
       - '^docs:'
       - '^test:'
+release:
+  # Tag pushes create a draft; check it on GitHub, then publish.
+  draft: true
