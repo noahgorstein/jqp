@@ -33,12 +33,13 @@ type Bubble struct {
 	cancel           func()
 	theme            theme.Theme
 	indent           int
+	mouse            bool
 	ExitMessage      string
 	isJSONLines      bool
 	showInputPanel   bool
 }
 
-func New(inputJSON []byte, filename string, query string, jqtheme theme.Theme, indent int) (Bubble, error) {
+func New(inputJSON []byte, filename string, query string, jqtheme theme.Theme, indent int, mouse bool) (Bubble, error) {
 	workingDirectory, err := os.Getwd()
 	if err != nil {
 		return Bubble{}, err
@@ -70,6 +71,7 @@ func New(inputJSON []byte, filename string, query string, jqtheme theme.Theme, i
 		fileselector:     fs,
 		theme:            jqtheme,
 		indent:           indent,
+		mouse:            mouse,
 		showInputPanel:   true,
 	}
 	return b, nil
