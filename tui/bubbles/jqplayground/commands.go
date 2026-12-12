@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -120,7 +121,7 @@ func (b Bubble) saveOutput() tea.Cmd {
 
 func (b Bubble) copyOutputToClipboard() tea.Cmd {
 	return func() tea.Msg {
-		err := clipboard.WriteAll(b.results)
+		err := copyToClipboard(b.results)
 		if err != nil {
 			return errorMsg{
 				error: err,
@@ -144,7 +145,7 @@ func (b Bubble) writeOutputToFile() tea.Cmd {
 
 func (b Bubble) copyQueryToClipboard() tea.Cmd {
 	return func() tea.Msg {
-		err := clipboard.WriteAll(b.queryinput.GetInputValue())
+		err := copyToClipboard(b.queryinput.GetInputValue())
 		if err != nil {
 			return errorMsg{
 				error: err,
@@ -152,4 +153,28 @@ func (b Bubble) copyQueryToClipboard() tea.Cmd {
 		}
 		return copyQueryToClipboardMsg{}
 	}
+}
+
+// isWSL reports whether the process is running under Windows Subsystem for Linux.
+func isWSL() bool {
+	if os.Getenv("WSL_DISTRO_NAME") != "" {
+		return true
+	}
+	data, err := os.ReadFile("/proc/version")
+	if err != nil {
+		return false
+	}
+	return strings.Contains(string(data), "Microsoft")
+}
+
+// copyToClipboard writes text to the system clipboard. On WSL it prefers the
+// Windows clip.exe binary, which reliably accesses the Windows clipboard even
+// when atotto/clipboard cannot locate xclip/xsel/wl-clipboard via LookPath.
+func copyToClipboard(text string) error {
+	if isWSL() {
+		cmd := exec.Command("clip.exe")
+		cmd.Stdin = strings.NewReader(text)
+		return cmd.Run()
+	}
+	return clipboard.WriteAll(text)
 }
