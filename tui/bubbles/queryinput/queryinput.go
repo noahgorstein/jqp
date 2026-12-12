@@ -2,10 +2,11 @@ package queryinput
 
 import (
 	"container/list"
+	"image/color"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/noahgorstein/jqp/tui/theme"
 )
@@ -24,8 +25,9 @@ func New(jqtheme theme.Theme) Bubble {
 	s.containerStyle.BorderForeground(jqtheme.Primary)
 	ti := textinput.New()
 	ti.Focus()
-	ti.PromptStyle.Height(1)
-	ti.TextStyle.Height(1)
+	ts := ti.Styles()
+	ts.Cursor.Color = nil // reverse video in the terminal's own colors, as in v1
+	ti.SetStyles(ts)
 	ti.Prompt = lipgloss.NewStyle().Bold(true).Foreground(jqtheme.Secondary).Render("jq > ")
 
 	return Bubble{
@@ -37,8 +39,8 @@ func New(jqtheme theme.Theme) Bubble {
 	}
 }
 
-func (b *Bubble) SetBorderColor(color lipgloss.TerminalColor) {
-	b.Styles.containerStyle = b.Styles.containerStyle.BorderForeground(color)
+func (b *Bubble) SetBorderColor(c color.Color) {
+	b.Styles.containerStyle = b.Styles.containerStyle.BorderForeground(c)
 }
 
 func (b Bubble) GetInputValue() string {
@@ -58,8 +60,8 @@ func (Bubble) Init() tea.Cmd {
 }
 
 func (b *Bubble) SetWidth(width int) {
-	b.Styles.containerStyle = b.Styles.containerStyle.Width(width - b.Styles.containerStyle.GetHorizontalFrameSize())
-	b.textinput.Width = width - b.Styles.containerStyle.GetHorizontalFrameSize() - 1
+	b.Styles.containerStyle = b.Styles.containerStyle.Width(width - b.Styles.containerStyle.GetHorizontalFrameSize() + b.Styles.containerStyle.GetHorizontalBorderSize())
+	b.textinput.SetWidth(width - b.Styles.containerStyle.GetHorizontalFrameSize() - 1)
 }
 
 func (b Bubble) View() string {
@@ -68,7 +70,7 @@ func (b Bubble) View() string {
 
 func (b Bubble) Update(msg tea.Msg) (Bubble, tea.Cmd) {
 	switch msg := msg.(type) {
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		return b.updateKeyMsg(msg)
 	default:
 		var cmd tea.Cmd
@@ -81,13 +83,13 @@ func (b *Bubble) SetQuery(query string) {
 	b.textinput.SetValue(query)
 }
 
-func (b Bubble) updateKeyMsg(msg tea.KeyMsg) (Bubble, tea.Cmd) {
-	switch msg.Type {
-	case tea.KeyUp:
+func (b Bubble) updateKeyMsg(msg tea.KeyPressMsg) (Bubble, tea.Cmd) {
+	switch msg.String() {
+	case "up":
 		return b.handleKeyUp()
-	case tea.KeyDown:
+	case "down":
 		return b.handleKeyDown()
-	case tea.KeyEnter:
+	case "enter":
 		b.RotateHistory()
 		return b, nil
 	default:

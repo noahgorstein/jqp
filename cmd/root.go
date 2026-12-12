@@ -6,8 +6,8 @@ import (
 	"os"
 	"strings"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/alecthomas/chroma/v2"
-	"github.com/charmbracelet/bubbletea"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
@@ -72,7 +72,7 @@ You can provide the input JSON or NDJSON either through a file or via standard i
 			if err != nil {
 				return err
 			}
-			p := tea.NewProgram(bubble, tea.WithAltScreen())
+			p := tea.NewProgram(bubble)
 			m, err := p.Run()
 			if err != nil {
 				return err
@@ -106,7 +106,7 @@ You can provide the input JSON or NDJSON either through a file or via standard i
 		if err != nil {
 			return err
 		}
-		p := tea.NewProgram(bubble, tea.WithAltScreen())
+		p := tea.NewProgram(bubble)
 
 		m, err := p.Run()
 		if err != nil {

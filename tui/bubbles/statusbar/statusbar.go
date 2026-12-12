@@ -3,7 +3,7 @@ package statusbar
 import (
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/noahgorstein/jqp/tui/theme"
 )

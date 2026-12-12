@@ -8,8 +8,8 @@ import (
 	"os"
 	"strings"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/atotto/clipboard"
-	tea "github.com/charmbracelet/bubbletea"
 	"github.com/itchyny/gojq"
 
 	"github.com/noahgorstein/jqp/tui/utils"
