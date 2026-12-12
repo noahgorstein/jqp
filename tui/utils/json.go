@@ -117,7 +117,7 @@ func Prettify(inputJSON []byte, chromaStyle *chroma.Style, isJSONLines bool) (*b
 		if err != nil {
 			return err
 		}
-		_, err = buf.WriteString(fmt.Sprintf("%v\n", hightlighedLine))
+		_, err = fmt.Fprintf(&buf, "%v\n", hightlighedLine)
 		if err != nil {
 			return err
 		}
