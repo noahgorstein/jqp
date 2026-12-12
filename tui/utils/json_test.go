@@ -15,10 +15,10 @@ func TestIndentUnit(t *testing.T) {
 		want   string
 	}{
 		{name: "two spaces", spaces: 2, want: "  "},
-		{name: "four spaces", spaces: 4, want: FourSpaces},
+		{name: "four spaces", spaces: 4, want: "    "},
 		{name: "one space", spaces: 1, want: " "},
-		{name: "zero falls back to default", spaces: 0, want: FourSpaces},
-		{name: "negative falls back to default", spaces: -3, want: FourSpaces},
+		{name: "zero falls back to default", spaces: 0, want: "    "},
+		{name: "negative falls back to default", spaces: -3, want: "    "},
 	}
 
 	for _, tt := range tests {
@@ -48,7 +48,7 @@ func TestIndentJSON(t *testing.T) {
 		assertIndentJSON(t, "  ", "{\n  \"a\": {\n    \"b\": 1\n  }\n}")
 	})
 	t.Run("four spaces", func(t *testing.T) {
-		assertIndentJSON(t, FourSpaces, "{\n    \"a\": {\n        \"b\": 1\n    }\n}")
+		assertIndentJSON(t, "    ", "{\n    \"a\": {\n        \"b\": 1\n    }\n}")
 	})
 }
 

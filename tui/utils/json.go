@@ -14,18 +14,16 @@ import (
 	"github.com/alecthomas/chroma/v2/styles"
 )
 
-const FourSpaces = "    "
-
 // DefaultIndent is the number of spaces used to indent prettified JSON when the
 // configured indent is unset or invalid.
 const DefaultIndent = 4
 
 // indentUnit returns the string used to indent one level of prettified JSON for
-// the given number of spaces, falling back to FourSpaces when spaces is not a
+// the given number of spaces, falling back to DefaultIndent when spaces is not a
 // positive number.
 func indentUnit(spaces int) string {
 	if spaces < 1 {
-		return FourSpaces
+		spaces = DefaultIndent
 	}
 	return strings.Repeat(" ", spaces)
 }

@@ -129,7 +129,7 @@ indent: 2 # number of spaces used to indent JSON (defaults to 4)
 
 ## Indentation
 
-By default, `jqp` indents the input data and query results with 4 spaces. You can change the number of spaces used per indentation level with the `indent` option in your [configuration file](#configuration). This can make deeply nested JSON easier to read by fitting more data on screen.
+By default, `jqp` indents the input data and query results with 4 spaces. You can change the number of spaces used per indentation level with the `indent` option in your [configuration file](#configuration). This can make deeply nested JSON easier to read by fitting more data on screen. The setting only affects how JSON is displayed: results saved to a file or copied to the clipboard stay compact, one value per line.
 
 ```yaml
 indent: 2
