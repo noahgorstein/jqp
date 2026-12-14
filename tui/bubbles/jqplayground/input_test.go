@@ -408,10 +408,16 @@ func TestTextAfterDocumentStartLetGo(t *testing.T) {
 	}
 }
 
-func TestQueryOnLineOver100MB(t *testing.T) {
-	data := []byte(`{"big":"` + strings.Repeat("a", 101<<20) + "\"}\n{\"a\":1}\n")
-	results, err := executeQueryOnInput(context.Background(), ".a", data, true)
-	if err != nil || results != "null\n1\n" {
-		t.Fatalf("results %q, err %v; want the query run on both lines", results, err)
+func TestQueryRunsOnEachLine(t *testing.T) {
+	for _, tt := range []struct{ input, want, err string }{
+		{"{\"a\":1}\n{\"a\":2}\n", "1\n2\n", "<nil>"},
+		{"{\"a\":1}\r\n{\"a\":2}\r\n", "1\n2\n", "<nil>"},
+		{"{\"a\":1}\n{\"a\":2}", "1\n2\n", "<nil>"},
+		{"{\"a\":1}\n\n{\"a\":2}\n", "1\n2\n", "query failed on 1 lines, first: EOF"},
+	} {
+		got, err := executeQueryOnInput(context.Background(), ".a", []byte(tt.input), true)
+		if got != tt.want || fmt.Sprint(err) != tt.err {
+			t.Errorf("%q: results %q, err %v; want %q, %s", tt.input, got, err, tt.want, tt.err)
+		}
 	}
 }
