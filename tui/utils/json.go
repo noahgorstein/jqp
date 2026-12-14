@@ -147,17 +147,48 @@ func Prettify(inputJSON []byte, chromaStyle *chroma.Style, isJSONLines bool, ind
 	return &buf, nil
 }
 
-// JSONLines returns the lines of data that are JSON, each ending in a
-// newline, and how many other non-blank lines it left out.
+// JSONLines returns the JSON in each line of data, as JSONInLine finds it,
+// each ending in a newline, and how many other non-blank lines it left out.
 func JSONLines(data []byte) (kept []byte, skipped int) {
 	for line := range bytes.Lines(data) {
-		switch trimmed := bytes.TrimSpace(line); {
-		case len(trimmed) == 0:
-		case json.Valid(trimmed):
-			kept = append(append(kept, bytes.TrimRight(line, "\r\n")...), '\n')
-		default:
-			skipped++
+		trimmed := bytes.TrimSpace(line)
+		if len(trimmed) == 0 {
+			continue
 		}
+		js, ok := JSONInLine(trimmed)
+		if !ok {
+			skipped++
+			continue
+		}
+		if len(js) == len(trimmed) {
+			js = bytes.TrimRight(line, "\r\n")
+		}
+		kept = append(append(kept, js...), '\n')
 	}
 	return kept, skipped
+}
+
+// maxLinePrefix is how far into a line JSONInLine looks for JSON.
+const maxLinePrefix = 256
+
+// JSONInLine returns the JSON in a trimmed line: all of it, or an object or
+// array after a short prefix, such as the timestamp `docker logs
+// --timestamps` adds or the `[pod/name/container]` of `kubectl logs
+// --prefix`.
+func JSONInLine(trimmed []byte) ([]byte, bool) {
+	if json.Valid(trimmed) {
+		return trimmed, true
+	}
+	prefix := trimmed[:min(len(trimmed), maxLinePrefix)]
+	for i := 1; i < len(prefix); i++ {
+		j := bytes.IndexAny(prefix[i:], "{[")
+		if j < 0 {
+			break
+		}
+		i += j
+		if json.Valid(trimmed[i:]) {
+			return trimmed[i:], true
+		}
+	}
+	return nil, false
 }

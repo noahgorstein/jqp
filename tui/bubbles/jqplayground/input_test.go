@@ -213,3 +213,27 @@ func TestQueryGoesOnPastFailingLines(t *testing.T) {
 		t.Fatalf("results %q, err %v; want results from the good lines and 1 failed line", results, err)
 	}
 }
+
+func TestJSONAfterLinePrefixShows(t *testing.T) {
+	b := newLoading(t)
+	b = update(t, b, inputMsg{data: []byte("2026-12-14T12:00:00Z {\"a\":1}\n[pod/web-1/app] {\"a\":2}\n")})
+	if got := shown(b); got != "{\"a\":1}\n{\"a\":2}\n" {
+		t.Fatalf("input %q; want the JSON after each line's prefix", got)
+	}
+}
+
+func TestNoJSONExits(t *testing.T) {
+	b := newLoading(t)
+	b = update(t, b, inputMsg{data: bytes.Repeat([]byte("plain text\n"), noJSONAfter)})
+	if !strings.Contains(b.ExitMessage, "No JSON") {
+		t.Fatalf("exit message %q; want plain text to end the program", b.ExitMessage)
+	}
+}
+
+func TestLongPrettyJSONWaits(t *testing.T) {
+	b := newLoading(t)
+	b = update(t, b, inputMsg{data: append([]byte("{\n"), bytes.Repeat([]byte("  \"a\": 1,\n"), 2*noJSONAfter)...)})
+	if b.ExitMessage != "" || b.isJSONLines {
+		t.Fatalf("exit %q, NDJSON %v; want a long pretty-printed document to wait for its end", b.ExitMessage, b.isJSONLines)
+	}
+}

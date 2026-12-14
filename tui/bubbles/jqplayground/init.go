@@ -2,7 +2,8 @@ package jqplayground
 
 import (
 	"bytes"
-	"encoding/json"
+	"cmp"
+	"fmt"
 	"io"
 	"time"
 
@@ -106,7 +107,7 @@ func (b *Bubble) handleInput(msg inputMsg, cmds *[]tea.Cmd) {
 
 // detectFormat sets isJSONLines from the input so far and reports whether it
 // can be shown yet. Other input than NDJSON is shown at its end if it is one
-// JSON document, and ends the program if not.
+// JSON document, and ends the program if not, or sooner if it has no JSON.
 func (b *Bubble) detectFormat(ready []byte, eof bool, cmds *[]tea.Cmd) bool {
 	b.scan.add(ready[b.scan.scanned:])
 	b.isJSONLines = b.scan.isJSONLines(ready, eof)
@@ -114,12 +115,25 @@ func (b *Bubble) detectFormat(ready []byte, eof bool, cmds *[]tea.Cmd) bool {
 		return true
 	}
 	if eof {
-		b.handleInvalidInput(cmds)
-	} else {
-		b.keepReading(cmds)
+		b.handleInvalidInput(cmds, "Data is not valid JSON or NDJSON")
+		return false
 	}
+	b.waitForJSON(cmds)
 	return false
 }
+
+// waitForJSON reads more input, unless the input so far has no JSON.
+func (b *Bubble) waitForJSON(cmds *[]tea.Cmd) {
+	if b.scan.noJSON() {
+		b.handleInvalidInput(cmds, fmt.Sprintf("No JSON in the first %d lines of input", noJSONAfter))
+		return
+	}
+	b.keepReading(cmds)
+}
+
+// noJSONAfter is how many lines of input without JSON end the program, so
+// a stream of plain text doesn't wait, and fill memory, forever.
+const noJSONAfter = 1000
 
 // formatScan counts the lines of input while its format is undecided,
 // looking at each line once.
@@ -131,19 +145,22 @@ type formatScan struct {
 	// and skipped the JSON and other lines from it on.
 	found                 bool
 	before, kept, skipped int
+	// first is the input's first non-blank byte.
+	first byte
 }
 
 func (s *formatScan) add(data []byte) {
 	for line := range bytes.Lines(data) {
 		s.scanned += len(line)
 		if trimmed := bytes.TrimSpace(line); len(trimmed) > 0 {
+			s.first = cmp.Or(s.first, trimmed[0])
 			s.count(line, trimmed)
 		}
 	}
 }
 
 func (s *formatScan) count(line, trimmed []byte) {
-	valid := json.Valid(trimmed)
+	_, valid := utils.JSONInLine(trimmed)
 	s.found = s.found || valid && trimmed[0] == line[0]
 	if !s.found {
 		s.before++
@@ -165,6 +182,13 @@ func (s formatScan) isJSONLines(data []byte, eof bool) bool {
 		return false
 	}
 	return s.found && s.kept >= s.skipped
+}
+
+// noJSON reports whether the input so far has no JSON lines and can't be
+// the start of a JSON document, which only an object or array spans lines
+// in.
+func (s formatScan) noJSON() bool {
+	return !s.found && s.before >= noJSONAfter && s.first != '{' && s.first != '['
 }
 
 // followIfLive makes both panels follow new input the first time NDJSON

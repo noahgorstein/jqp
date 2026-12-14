@@ -168,8 +168,8 @@ func (b *Bubble) handleKeyMsg(msg tea.KeyPressMsg, cmds *[]tea.Cmd) {
 	}
 }
 
-func (b *Bubble) handleInvalidInput(cmds *[]tea.Cmd) {
-	b.ExitMessage = "Data is not valid JSON or NDJSON"
+func (b *Bubble) handleInvalidInput(cmds *[]tea.Cmd, message string) {
+	b.ExitMessage = message
 	*cmds = append(*cmds, tea.Quit)
 }
 
