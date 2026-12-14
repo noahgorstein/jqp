@@ -407,3 +407,11 @@ func TestTextAfterDocumentStartLetGo(t *testing.T) {
 		}
 	}
 }
+
+func TestQueryOnLineOver100MB(t *testing.T) {
+	data := []byte(`{"big":"` + strings.Repeat("a", 101<<20) + "\"}\n{\"a\":1}\n")
+	results, err := executeQueryOnInput(context.Background(), ".a", data, true)
+	if err != nil || results != "null\n1\n" {
+		t.Fatalf("results %q, err %v; want the query run on both lines", results, err)
+	}
+}

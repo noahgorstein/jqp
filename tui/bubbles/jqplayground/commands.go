@@ -107,11 +107,9 @@ func (e *lineErrors) Error() string {
 // past lines it fails on, keeping their results from before the error. It
 // returns a *lineErrors if there were any.
 func processJSONLinesWithQuery(ctx context.Context, results *strings.Builder, query *gojq.Query, data []byte) error {
-	const maxBufferSize = 100 * 1024 * 1024 // 100MB max buffer size
-
 	var failed lineErrors
-	processLine := func(line []byte) error {
-		err := processJSONWithQuery(ctx, results, query, line)
+	for line := range bytes.Lines(data) {
+		err := processJSONWithQuery(ctx, results, query, bytes.TrimRight(line, "\r\n"))
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -119,11 +117,6 @@ func processJSONLinesWithQuery(ctx context.Context, results *strings.Builder, qu
 			failed.n++
 			failed.first = cmp.Or(failed.first, err)
 		}
-		return nil
-	}
-
-	if err := utils.ScanLinesWithDynamicBufferSize(data, maxBufferSize, processLine); err != nil {
-		return err
 	}
 	if failed.n > 0 {
 		return &failed
