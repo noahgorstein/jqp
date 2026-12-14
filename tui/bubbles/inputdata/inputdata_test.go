@@ -81,3 +81,12 @@ func TestReflowWrapsForNewWidth(t *testing.T) {
 		t.Fatalf("got %d lines (segment says %d), want fewer than %d at a wider width", len(b.lines), b.segments[0].lines, narrow)
 	}
 }
+
+func TestQueryEndWaitsForShownInput(t *testing.T) {
+	b, _ := New("STDIN", theme.Theme{}, 2, 100)
+	add(t, &b, ndjson(1, 2))
+	b.Append([]byte(ndjson(3, 4)), true)
+	if b.QueryEnd() != len(ndjson(1, 2)) || b.End() != len(ndjson(1, 4)) {
+		t.Fatalf("QueryEnd %d, End %d; want queries to stop where shown input ends", b.QueryEnd(), b.End())
+	}
+}

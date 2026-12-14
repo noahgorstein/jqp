@@ -100,13 +100,11 @@ func (b *Bubble) handleQueryResultMsg(msg queryResultMsg, cmds *[]tea.Cmd) {
 	// Results for new lines are added without moving focus or scrolling.
 	if msg.from > 0 {
 		b.addResults(msg.parts)
-		b.output.AddFailed(msg.failed)
 		return
 	}
-	b.results, b.resultChunks = nil, nil
+	b.results, b.resultChunks, b.failed = nil, nil, 0
 	b.output.Clear()
 	b.addResults(msg.parts)
-	b.output.AddFailed(msg.failed)
 	b.state = state.Query
 	b.scrollNewResults()
 	*cmds = append(*cmds, b.queryStatus(msg))
@@ -114,11 +112,15 @@ func (b *Bubble) handleQueryResultMsg(msg queryResultMsg, cmds *[]tea.Cmd) {
 
 // addResults adds results after the ones shown, one output chunk per part.
 func (b *Bubble) addResults(parts []resultPart) {
-	for _, p := range parts {
+	highlighted := make([]string, len(parts))
+	for i, p := range parts {
 		b.results = append(b.results, p.raw...)
-		b.output.AppendContent(p.highlighted)
-		b.resultChunks = append(b.resultChunks, resultChunk{p.to, len(p.raw)})
+		b.resultChunks = append(b.resultChunks, resultChunk{p.to, len(p.raw), p.failed})
+		b.failed += p.failed
+		highlighted[i] = p.highlighted
 	}
+	b.output.AppendContent(highlighted...)
+	b.output.SetFailed(b.failed)
 }
 
 // queryStatus says a new query ran, or why it failed on some lines.
@@ -284,15 +286,17 @@ func (b *Bubble) executeQuery(cmds *[]tea.Cmd) {
 func (b *Bubble) dropOldResults() {
 	for len(b.resultChunks) > 0 && b.resultChunks[0].to <= b.inputdata.Base() {
 		b.results = b.results[b.resultChunks[0].raw:]
+		b.failed -= b.resultChunks[0].failed
 		b.resultChunks = b.resultChunks[1:]
 		b.output.DropFirst()
 	}
+	b.output.SetFailed(b.failed)
 }
 
 // catchUp runs the shown results' query on NDJSON lines read since they were
 // made. While a query runs it waits: that query's result calls it again.
 func (b *Bubble) catchUp(cmds *[]tea.Cmd) {
-	if b.cancel == nil && b.query != "" && b.isJSONLines && b.queriedTo < b.inputdata.End() {
+	if b.cancel == nil && b.query != "" && b.isJSONLines && b.queriedTo < b.inputdata.QueryEnd() {
 		b.runQuery(cmds, b.query, b.queriedTo)
 	}
 }

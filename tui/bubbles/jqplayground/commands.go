@@ -42,14 +42,14 @@ type queryResultMsg struct {
 // resultPart is the results for the input up to offset to, raw and
 // highlighted.
 type resultPart struct {
-	to               int
+	to, failed       int
 	raw, highlighted string
 }
 
 // resultChunk is results added at once: the input offset they cover up to,
 // and their length in results.
 type resultChunk struct {
-	to, raw int
+	to, raw, failed int
 }
 
 type writeToFileMsg struct{}
@@ -161,18 +161,30 @@ func (b *Bubble) executeQueryCommand(ctx context.Context, query string, from int
 	isJSONLines := b.isJSONLines
 	style, indent := b.theme.ChromaStyle, b.indent
 	data, base := b.inputdata.GetInputJSON(), b.inputdata.Base()
+	data = data[:b.inputdata.QueryEnd()-base]
 	msg := queryResultMsg{query: query, from: from, to: base + len(data), gen: b.gen}
 	pieces := splitInput(data, base, max(from, base), b.inputdata.PartEnds())
 	return func() tea.Msg {
-		for _, p := range pieces {
-			results, err := executeQueryOnInput(ctx, query, p.data, isJSONLines)
-			if ctx.Err() != nil {
-				return nil
-			}
-			msg.addResults(p.to, results, err, style, indent)
+		if !msg.run(ctx, pieces, isJSONLines, style, indent) {
+			return nil
 		}
 		return msg
 	}
+}
+
+// run runs the message's query on each piece of input in turn, until one
+// fails the query. It reports false if the query was canceled.
+func (m *queryResultMsg) run(ctx context.Context, pieces []inputPiece, isJSONLines bool, style *chroma.Style, indent int) bool {
+	for _, p := range pieces {
+		results, err := executeQueryOnInput(ctx, m.query, p.data, isJSONLines)
+		if ctx.Err() != nil {
+			return false
+		}
+		if m.addResults(p.to, results, err, style, indent); m.err != nil {
+			break
+		}
+	}
+	return true
 }
 
 // inputPiece is input to query, ending at offset to.
@@ -199,12 +211,13 @@ func splitInput(data []byte, base, from int, ends []int) []inputPiece {
 // counted, and don't fail it.
 func (m *queryResultMsg) addResults(to int, results string, err error, style *chroma.Style, indent int) {
 	var failed *lineErrors
+	n := 0
 	if errors.As(err, &failed) {
-		m.failed += failed.n
+		n, m.failed = failed.n, m.failed+failed.n
 		m.lineErr, err = cmp.Or(m.lineErr, failed.first), nil
 	}
-	if m.err != nil || err != nil {
-		m.err = cmp.Or(m.err, err)
+	if err != nil {
+		m.err = err
 		return
 	}
 	highlighted, err := utils.Prettify([]byte(results), style, true, indent)
@@ -212,7 +225,7 @@ func (m *queryResultMsg) addResults(to int, results string, err error, style *ch
 		m.err = err
 		return
 	}
-	m.parts = append(m.parts, resultPart{to, results, highlighted.String()})
+	m.parts = append(m.parts, resultPart{to, n, results, highlighted.String()})
 }
 
 func (b Bubble) saveOutput() tea.Cmd {

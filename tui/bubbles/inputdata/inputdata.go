@@ -284,6 +284,20 @@ func (b *Bubble) show(dropped int) {
 	}
 }
 
+// QueryEnd is the offset queries run up to. With a cap, it is the end of
+// the input already shown, so results can be split where its parts end;
+// input still being highlighted is queried once it is shown.
+func (b Bubble) QueryEnd() int {
+	if b.maxLines == 0 {
+		return b.End()
+	}
+	end := b.base
+	for _, s := range b.segments {
+		end += s.bytes
+	}
+	return end
+}
+
 // PartEnds returns the offset each part of the kept input ends at, while old
 // parts are being dropped, so results can be dropped along with their
 // part. Without a cap it returns nil.

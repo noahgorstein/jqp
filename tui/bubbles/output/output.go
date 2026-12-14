@@ -77,29 +77,26 @@ func (b *Bubble) Reflow() {
 	b.show(0)
 }
 
-// Clear removes all content and the count of failed lines.
+// Clear removes all content.
 func (b *Bubble) Clear() {
-	b.chunks, b.lines, b.failed = nil, nil, 0
+	b.chunks, b.lines = nil, nil
 }
 
-func (b *Bubble) SetContent(content string) {
-	b.Clear()
-	b.AppendContent(content)
-}
-
-// AppendContent adds content after what the panel shows, wrapping only the
-// new content.
-func (b *Bubble) AppendContent(content string) {
-	before := len(b.lines)
-	if content != "" || b.lines == nil {
-		b.wrapWidth = b.viewport.Width() - 1
-		b.lines = utils.AppendWrapped(b.lines, content, b.wrapWidth)
+// AppendContent adds each content after what the panel shows, as a chunk
+// of its own, wrapping only the new content.
+func (b *Bubble) AppendContent(contents ...string) {
+	for _, content := range contents {
+		before := len(b.lines)
+		if content != "" {
+			b.wrapWidth = b.viewport.Width() - 1
+			b.lines = utils.AppendWrapped(b.lines, content, b.wrapWidth)
+		}
+		b.chunks = append(b.chunks, chunk{content, len(b.lines) - before})
 	}
-	b.chunks = append(b.chunks, chunk{content, len(b.lines) - before})
 	b.show(0)
 }
 
-// DropFirst drops the content added first, by SetContent or AppendContent.
+// DropFirst drops the chunk added first.
 // The view stays on the same lines unless they are dropped.
 func (b *Bubble) DropFirst() {
 	if len(b.chunks) == 0 {
@@ -133,10 +130,10 @@ func (b *Bubble) ScrollToTop() {
 	b.follow = false
 }
 
-// AddFailed adds n input lines the query failed on to the count in the
-// label, until the next SetContent.
-func (b *Bubble) AddFailed(n int) {
-	b.failed += n
+// SetFailed sets the count of input lines the query failed on, shown in
+// the label.
+func (b *Bubble) SetFailed(n int) {
+	b.failed = n
 }
 
 func (b Bubble) View() string {

@@ -293,7 +293,7 @@ func TestStartsDocument(t *testing.T) {
 
 // result is a query result for the input from:to, with raw as its results.
 func result(raw string, from, to int) queryResultMsg {
-	return queryResultMsg{parts: []resultPart{{to, raw, raw}}, from: from, to: to}
+	return queryResultMsg{parts: []resultPart{{to: to, raw: raw, highlighted: raw}}, from: from, to: to}
 }
 
 func withQuery(m queryResultMsg, query string) queryResultMsg {
@@ -322,5 +322,24 @@ func TestResultsSplitAtInputParts(t *testing.T) {
 	b = update(t, b, cmds[0]())
 	if len(b.resultChunks) != 2 || string(b.results) != "0\n1\n2\n3\n" {
 		t.Fatalf("chunks %v, results %q; want one chunk per input part", b.resultChunks, b.results)
+	}
+}
+
+func TestFailedCountDroppedWithInput(t *testing.T) {
+	b, err := New(strings.NewReader(""), "STDIN", "", theme.Theme{}, 0, 2, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b = update(t, b, tea.WindowSizeMsg{Width: 80, Height: 24})
+	batch := lines(2)
+	for i := range 2 {
+		b = update(t, b, inputMsg{data: batch})
+		b = update(t, b, content(batch, 2))
+		msg := result("", i*len(batch), (i+1)*len(batch))
+		msg.parts[0].failed = 2
+		b = update(t, b, msg)
+	}
+	if b.failed != 2 || !strings.Contains(b.output.View(), "(2 failed)") {
+		t.Fatalf("failed %d; want only the kept lines' failures counted", b.failed)
 	}
 }

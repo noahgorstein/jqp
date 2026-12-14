@@ -32,18 +32,20 @@ type Bubble struct {
 	fileselector     fileselector.Bubble
 	results          []byte
 	resultChunks     []resultChunk
-	cancel           func()
-	theme            theme.Theme
-	indent           int
-	mouse            bool
-	ExitMessage      string
-	isJSONLines      bool
-	showInputPanel   bool
-	input            io.Reader
-	chunks           chan []byte
-	pending          []byte
-	inputDone        bool
-	live             bool
+	// failed counts the kept input lines the query failed on.
+	failed         int
+	cancel         func()
+	theme          theme.Theme
+	indent         int
+	mouse          bool
+	ExitMessage    string
+	isJSONLines    bool
+	showInputPanel bool
+	input          io.Reader
+	chunks         chan []byte
+	pending        []byte
+	inputDone      bool
+	live           bool
 	// query is the query whose results are shown, and queriedTo the input
 	// offset they cover up to; new NDJSON lines past it get the same query.
 	query     string
