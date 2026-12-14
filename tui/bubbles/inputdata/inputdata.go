@@ -31,9 +31,11 @@ type Bubble struct {
 	skipped  int
 	records  int
 	segments []segment
-	filename string
-	theme    theme.Theme
-	indent   int
+	// wrapWidth is the width lines were last wrapped to.
+	wrapWidth int
+	filename  string
+	theme     theme.Theme
+	indent    int
 }
 
 // segment is one part of the input: its bytes and NDJSON lines, and its
@@ -243,16 +245,17 @@ func (b *Bubble) AddContent(msg ContentMsg) {
 // panel's width, and returns the segment with how many lines it took.
 func (b *Bubble) wrap(s segment) segment {
 	before := len(b.lines)
+	b.wrapWidth = b.viewport.Width() - 3
 	if s.content != "" {
-		b.lines = utils.AppendWrapped(b.lines, s.content, b.viewport.Width()-3)
+		b.lines = utils.AppendWrapped(b.lines, s.content, b.wrapWidth)
 	}
 	s.lines = len(b.lines) - before
 	return s
 }
 
-// Reflow wraps the input again, for a new panel width.
+// Reflow wraps the input again if the panel's width changed.
 func (b *Bubble) Reflow() {
-	if len(b.segments) == 0 {
+	if len(b.segments) == 0 || b.viewport.Width()-3 == b.wrapWidth {
 		return
 	}
 	b.lines = nil
