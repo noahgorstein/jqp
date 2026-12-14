@@ -74,6 +74,12 @@ You can provide the input JSON or NDJSON either through a file or via standard i
 		viper.SetDefault(configKeysName.mouse, true)
 		mouse := viper.GetBool(configKeysName.mouse)
 
+		// maxLines bounds memory for long NDJSON streams on stdin by keeping
+		// only the newest lines. The flag takes precedence over the config file.
+		if !cmd.Flags().Changed(flagsName.maxLines) && viper.IsSet(configKeysName.maxLines) {
+			flags.maxLines = viper.GetInt(configKeysName.maxLines)
+		}
+
 		// Input is read in the background, so the UI opens at once and
 		// NDJSON streams like `tail -f app.log | jqp` show lines as they arrive.
 		input, name := io.Reader(os.Stdin), "STDIN"
@@ -83,13 +89,8 @@ You can provide the input JSON or NDJSON either through a file or via standard i
 				return err
 			}
 			defer file.Close()
-			input, name = file, filepath.Base(flags.filepath)
-		}
-
-		// maxLines bounds memory for long NDJSON streams by keeping only the
-		// newest lines. The flag takes precedence over the config file.
-		if !cmd.Flags().Changed(flagsName.maxLines) && viper.IsSet(configKeysName.maxLines) {
-			flags.maxLines = viper.GetInt(configKeysName.maxLines)
+			// A file opened with -f is always shown in full.
+			input, name, flags.maxLines = file, filepath.Base(flags.filepath), 0
 		}
 
 		bubble, err := jqplayground.New(input, name, query, jqtheme, indent, flags.maxLines, mouse)
@@ -193,7 +194,7 @@ func Execute() error {
 	rootCmd.Flags().IntVar(
 		&flags.maxLines,
 		flagsName.maxLines,
-		100_000, "keep at most this many NDJSON lines, dropping the oldest (0 keeps all)")
+		100_000, "keep at most this many NDJSON lines from stdin, dropping the oldest (0 keeps all)")
 
 	return rootCmd.Execute()
 }
