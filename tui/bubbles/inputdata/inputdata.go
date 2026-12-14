@@ -218,10 +218,18 @@ func (b *Bubble) Follow() {
 	b.follow = true
 }
 
-// Loading shows "Loading..." until the first content is added.
+// Loading shows "Loading..." until content is added or lines are skipped.
 func (b *Bubble) Loading() {
-	if b.lines == nil {
+	if b.lines == nil && b.skipped == 0 {
 		b.viewport.SetContent("Loading...")
+	}
+}
+
+// Skip counts n lines left out while waiting for JSON.
+func (b *Bubble) Skip(n int) {
+	b.skipped += n
+	if b.lines == nil {
+		b.viewport.SetContent("Waiting for JSON...")
 	}
 }
 

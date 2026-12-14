@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"regexp"
 	"strings"
 
 	"github.com/alecthomas/chroma/v2"
@@ -147,17 +148,47 @@ func Prettify(inputJSON []byte, chromaStyle *chroma.Style, isJSONLines bool, ind
 	return &buf, nil
 }
 
-// JSONLines returns the lines of data that are JSON, each ending in a
-// newline, and how many other non-blank lines it left out.
+// JSONLines returns the JSON in each line of data, as JSONInLine finds it,
+// each ending in a newline, and how many other non-blank lines it left out.
 func JSONLines(data []byte) (kept []byte, skipped int) {
 	for line := range bytes.Lines(data) {
-		switch trimmed := bytes.TrimSpace(line); {
-		case len(trimmed) == 0:
-		case json.Valid(trimmed):
-			kept = append(append(kept, bytes.TrimRight(line, "\r\n")...), '\n')
-		default:
-			skipped++
+		trimmed := bytes.TrimSpace(line)
+		if len(trimmed) == 0 {
+			continue
 		}
+		js, ok := JSONInLine(trimmed)
+		if !ok {
+			skipped++
+			continue
+		}
+		if len(js) == len(trimmed) {
+			js = bytes.TrimRight(line, "\r\n")
+		}
+		kept = append(append(kept, js...), '\n')
 	}
 	return kept, skipped
+}
+
+// logPrefix matches the prefixes log tools put before each line, in the
+// order they combine: a `docker compose logs` service name (`app-1  | `),
+// a `kubectl logs --prefix` source (`[pod/web-1/app] `), and a timestamp
+// from `--timestamps` (`2026-12-14T12:00:00.123456789Z `). At least one is
+// required, and a JSON object must follow.
+var logPrefix = regexp.MustCompile(`^(?:[\w.-]+ +\| +)?(?:\[[^\]\s]+\] +)?(?:\d{4}-\d\d-\d\dT[\d:.]+(?:Z|[+-]\d\d:?\d\d) +)?\{`)
+
+// maxLogPrefix is how far into a line a prefix may go.
+const maxLogPrefix = 256
+
+// JSONInLine returns the JSON in a trimmed line: all of it, or a JSON
+// object after a prefix that log tools add, as logPrefix matches.
+func JSONInLine(trimmed []byte) ([]byte, bool) {
+	if json.Valid(trimmed) {
+		return trimmed, true
+	}
+	m := logPrefix.FindIndex(trimmed[:min(len(trimmed), maxLogPrefix)])
+	if m == nil || m[1] == 1 || trimmed[len(trimmed)-1] != '}' {
+		return nil, false
+	}
+	obj := trimmed[m[1]-1:]
+	return obj, json.Valid(obj)
 }

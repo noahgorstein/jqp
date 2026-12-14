@@ -3,6 +3,7 @@ package jqplayground
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"time"
 
@@ -114,12 +115,27 @@ func (b *Bubble) detectFormat(ready []byte, eof bool, cmds *[]tea.Cmd) bool {
 		return true
 	}
 	if eof {
-		b.handleInvalidInput(cmds)
-	} else {
-		b.keepReading(cmds)
+		b.handleInvalidInput(cmds, "Data is not valid JSON or NDJSON")
+		return false
 	}
+	b.skipText(ready)
+	b.keepReading(cmds)
 	return false
 }
+
+// skipText lets go of input with no JSON that can't start a JSON document,
+// counting its lines as skipped, so waiting for JSON doesn't fill memory.
+func (b *Bubble) skipText(ready []byte) {
+	if !b.scan.noJSON() {
+		return
+	}
+	b.inputdata.Skip(b.scan.before)
+	b.pending = bytes.Clone(b.pending[len(ready):])
+	b.scan = formatScan{started: true, dropped: b.scan.dropped + b.scan.before}
+}
+
+// noJSONAfter is how many lines of input are held while no JSON arrives.
+const noJSONAfter = 1000
 
 // formatScan counts the lines of input while its format is undecided,
 // looking at each line once.
@@ -131,19 +147,26 @@ type formatScan struct {
 	// and skipped the JSON and other lines from it on.
 	found                 bool
 	before, kept, skipped int
+	// started is set at the first non-blank line, and document if that
+	// line could start a JSON document spread over lines.
+	started, document bool
+	// dropped counts the lines skipText let go of.
+	dropped int
 }
 
 func (s *formatScan) add(data []byte) {
 	for line := range bytes.Lines(data) {
 		s.scanned += len(line)
 		if trimmed := bytes.TrimSpace(line); len(trimmed) > 0 {
+			s.document = s.document || !s.started && startsDocument(trimmed)
+			s.started = true
 			s.count(line, trimmed)
 		}
 	}
 }
 
 func (s *formatScan) count(line, trimmed []byte) {
-	valid := json.Valid(trimmed)
+	_, valid := utils.JSONInLine(trimmed)
 	s.found = s.found || valid && trimmed[0] == line[0]
 	if !s.found {
 		s.before++
@@ -158,13 +181,45 @@ func (s *formatScan) count(line, trimmed []byte) {
 
 // isJSONLines reports whether the input is NDJSON: from its first JSON line
 // on, at least half its lines are JSON, so a banner or a stray log line
-// doesn't stop a stream from showing. At the end of the input, one JSON
+// doesn't stop a stream from showing, or noJSONAfter lines have some JSON
+// and can't be a JSON document. At the end of the input, one JSON
 // document spread over lines is not NDJSON.
 func (s formatScan) isJSONLines(data []byte, eof bool) bool {
-	if eof && s.before+s.kept+s.skipped > 1 && utils.IsValidJSON(data) == nil {
+	if eof && s.lines() > 1 && utils.IsValidJSON(data) == nil {
 		return false
 	}
-	return s.found && s.kept >= s.skipped
+	return s.found && s.mostlyJSON()
+}
+
+// mostlyJSON reports whether at least half the lines from the first JSON
+// line on are JSON, or enough lines arrived to stop waiting for that.
+func (s formatScan) mostlyJSON() bool { return s.kept >= s.skipped || s.waited() }
+
+func (s formatScan) lines() int { return s.before + s.kept + s.skipped }
+
+// waited reports whether noJSONAfter lines arrived that can't be the start
+// of a JSON document.
+func (s formatScan) waited() bool { return s.dropped+s.lines() >= noJSONAfter && !s.document }
+
+// noJSON reports whether noJSONAfter lines of input have no JSON, and can't
+// be the start of a JSON document.
+func (s formatScan) noJSON() bool {
+	return s.waited() && !s.found
+}
+
+// startsDocument reports whether line could be the first line of a JSON
+// document: it is the start of valid JSON, cut off, and not a whole value.
+func startsDocument(line []byte) bool {
+	if json.Valid(line) {
+		return false
+	}
+	d := json.NewDecoder(bytes.NewReader(line))
+	for {
+		_, err := d.Token()
+		if err != nil {
+			return errors.Is(err, io.EOF)
+		}
+	}
 }
 
 // followIfLive makes both panels follow new input the first time NDJSON
