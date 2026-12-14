@@ -12,7 +12,9 @@ type Bubble struct {
 	styles                styles
 	StatusMessageLifetime time.Duration
 	statusMessage         string
-	statusMessageTimer    *time.Timer
+	// messageID numbers status messages, so only the latest one's timeout
+	// hides it.
+	messageID int
 }
 
 func (Bubble) Init() tea.Cmd {
@@ -27,19 +29,14 @@ func (b *Bubble) SetSize(width int) {
 	b.styles.containerStyle = b.styles.containerStyle.Width(width)
 }
 
-func (b *Bubble) hideStatusMessage() {
-	b.statusMessage = ""
-	if b.statusMessageTimer != nil {
-		b.statusMessageTimer.Stop()
-	}
-}
-
 func (b Bubble) Update(msg tea.Msg) (Bubble, tea.Cmd) {
 	var cmd tea.Cmd
 
 	switch msg := msg.(type) {
 	case statusMessageTimeoutMsg:
-		b.hideStatusMessage()
+		if msg.id == b.messageID {
+			b.statusMessage = ""
+		}
 	case tea.WindowSizeMsg:
 		b.SetSize(msg.Width)
 	default:
@@ -57,7 +54,9 @@ func New(jqtheme theme.Theme) Bubble {
 	return b
 }
 
-type statusMessageTimeoutMsg struct{}
+type statusMessageTimeoutMsg struct {
+	id int
+}
 
 func (b *Bubble) NewStatusMessage(s string, success bool) tea.Cmd {
 	if success {
@@ -66,15 +65,11 @@ func (b *Bubble) NewStatusMessage(s string, success bool) tea.Cmd {
 		b.statusMessage = b.styles.errorMessageStyle.Render(s)
 	}
 
-	if b.statusMessageTimer != nil {
-		b.statusMessageTimer.Stop()
-	}
-
-	b.statusMessageTimer = time.NewTimer(b.StatusMessageLifetime)
-
-	// Wait for timeout
-	return func() tea.Msg {
-		<-b.statusMessageTimer.C
-		return statusMessageTimeoutMsg{}
-	}
+	// Each message's timeout ends after the message's lifetime; a newer
+	// message's ID makes an older timeout do nothing.
+	b.messageID++
+	id := b.messageID
+	return tea.Tick(b.StatusMessageLifetime, func(time.Time) tea.Msg {
+		return statusMessageTimeoutMsg{id}
+	})
 }
