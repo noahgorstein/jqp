@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"strings"
 
@@ -56,18 +55,20 @@ func highlightJSON(w io.Writer, source string, style *chroma.Style) error {
 	}
 	l = chroma.Coalesce(l)
 
+	it, err := l.Tokenise(nil, source)
+	if err != nil {
+		return err
+	}
+	return formatTokens(w, it, style)
+}
+
+func formatTokens(w io.Writer, it chroma.Iterator, style *chroma.Style) error {
 	f := formatters.Get(getTerminalColorSupport())
 	if f == nil {
 		f = formatters.Fallback
 	}
-
 	if style == nil {
 		style = styles.Fallback
-	}
-
-	it, err := l.Tokenise(nil, source)
-	if err != nil {
-		return err
 	}
 	return f.Format(w, style, it)
 }
@@ -112,7 +113,7 @@ func prettifyJSON(input []byte, chromaStyle *chroma.Style, indent string) (*byte
 		return &indentedBuf, nil
 	}
 	var highlightedBuf bytes.Buffer
-	err = highlightJSON(&highlightedBuf, indentedBuf.String(), chromaStyle)
+	err = formatTokens(&highlightedBuf, jsonTokens(indentedBuf.String()), chromaStyle)
 	if err != nil {
 		return nil, err
 	}
@@ -134,11 +135,8 @@ func Prettify(inputJSON []byte, chromaStyle *chroma.Style, isJSONLines bool, ind
 		if err != nil {
 			return err
 		}
-		_, err = fmt.Fprintf(&buf, "%v\n", hightlighedLine)
-		if err != nil {
-			return err
-		}
-		return nil
+		buf.Write(hightlighedLine.Bytes())
+		return buf.WriteByte('\n')
 	}
 
 	const maxBufferSize = 100 * 1024 * 1024 // 100MB max buffer size

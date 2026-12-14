@@ -19,9 +19,13 @@ type errorMsg struct {
 	error error
 }
 
+// queryResultMsg carries the results of the last query on the input bytes
+// from:to. Results from a later offset than 0 are for newly read NDJSON lines.
 type queryResultMsg struct {
 	rawResults         string
 	highlightedResults string
+	from, to           int
+	err                error
 }
 
 type writeToFileMsg struct{}
@@ -76,38 +80,45 @@ func processJSONLinesWithQuery(ctx context.Context, results *strings.Builder, qu
 	return utils.ScanLinesWithDynamicBufferSize(data, maxBufferSize, processLine)
 }
 
-func (b *Bubble) executeQueryOnInput(ctx context.Context) (string, error) {
+func executeQueryOnInput(ctx context.Context, queryString string, data []byte, isJSONLines bool) (string, error) {
 	var results strings.Builder
-	query, err := gojq.Parse(b.queryinput.GetInputValue())
+	query, err := gojq.Parse(queryString)
 	if err != nil {
 		return "", err
 	}
 
 	processor := processJSONWithQuery
-
-	if b.isJSONLines {
+	if isJSONLines {
 		processor = processJSONLinesWithQuery
 	}
-	if err := processor(ctx, &results, query, b.inputdata.GetInputJSON()); err != nil {
+	if err := processor(ctx, &results, query, data); err != nil {
 		return "", err
 	}
 	return results.String(), nil
 }
 
-func (b *Bubble) executeQueryCommand(ctx context.Context) tea.Cmd {
+// executeQueryCommand runs the last query on the input from byte offset from
+// on. A query that is canceled, by ctrl+c or a newer query, returns no message.
+func (b *Bubble) executeQueryCommand(ctx context.Context, from int) tea.Cmd {
+	query, isJSONLines := b.lastQuery, b.isJSONLines
+	style, indent := b.theme.ChromaStyle, b.indent
+	data := b.inputdata.GetInputJSON()
+	msg := queryResultMsg{from: from, to: len(data)}
+	data = data[from:]
 	return func() tea.Msg {
-		results, err := b.executeQueryOnInput(ctx)
-		if err != nil {
-			return errorMsg{error: err}
+		results, err := executeQueryOnInput(ctx, query, data, isJSONLines)
+		if ctx.Err() != nil {
+			return nil
 		}
-		highlightedOutput, err := utils.Prettify([]byte(results), b.theme.ChromaStyle, true, b.indent)
-		if err != nil {
-			return errorMsg{error: err}
+		msg.rawResults, msg.err = results, err
+		if err == nil {
+			var highlighted *bytes.Buffer
+			highlighted, msg.err = utils.Prettify([]byte(results), style, true, indent)
+			if highlighted != nil {
+				msg.highlightedResults = highlighted.String()
+			}
 		}
-		return queryResultMsg{
-			rawResults:         results,
-			highlightedResults: highlightedOutput.String(),
-		}
+		return msg
 	}
 }
 
@@ -120,7 +131,7 @@ func (b Bubble) saveOutput() tea.Cmd {
 
 func (b Bubble) copyOutputToClipboard() tea.Cmd {
 	return func() tea.Msg {
-		err := clipboard.WriteAll(b.results)
+		err := clipboard.WriteAll(string(b.results))
 		if err != nil {
 			return errorMsg{
 				error: err,
@@ -132,7 +143,7 @@ func (b Bubble) copyOutputToClipboard() tea.Cmd {
 
 func (b Bubble) writeOutputToFile() tea.Cmd {
 	return func() tea.Msg {
-		err := os.WriteFile(b.fileselector.GetInput(), []byte(b.results), 0o600)
+		err := os.WriteFile(b.fileselector.GetInput(), b.results, 0o600)
 		if err != nil {
 			return errorMsg{
 				error: err,

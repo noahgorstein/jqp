@@ -9,6 +9,7 @@ type keyMap struct {
 	abort       key.Binding
 	navigate    key.Binding
 	page        key.Binding
+	jump        key.Binding
 	save        key.Binding
 	copyQuery   key.Binding
 	toggleInput key.Binding
@@ -33,6 +34,9 @@ var keys = keyMap{
 	page: key.NewBinding(
 		key.WithKeys("ctrl+u/ctrl+d"),
 		key.WithHelp("ctrl+u/ctrl+d", "page up/down")),
+	jump: key.NewBinding(
+		key.WithKeys("g/G"),
+		key.WithHelp("g/G", "top/bottom")),
 	save: key.NewBinding(
 		key.WithKeys("ctrl+s"),
 		key.WithHelp("ctrl+s", "save output")),

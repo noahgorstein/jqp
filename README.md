@@ -106,6 +106,8 @@ Flags:
 | `↓/j` | down |
 | `ctrl-u` | page up |
 | `ctrl-d` | page down |
+| `g/home` | go to top |
+| `G/end` | go to bottom, and keep following new input until you scroll up |
 
 ## Configuration
 

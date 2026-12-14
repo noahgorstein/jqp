@@ -1,0 +1,99 @@
+package jqplayground
+
+import (
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/noahgorstein/jqp/tui/bubbles/state"
+	"github.com/noahgorstein/jqp/tui/theme"
+)
+
+func newLoading(t *testing.T) Bubble {
+	t.Helper()
+	b, err := New(strings.NewReader(""), "STDIN", "", theme.Theme{}, 0, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return update(t, b, tea.WindowSizeMsg{Width: 80, Height: 24})
+}
+
+func shown(b Bubble) string { return string(b.inputdata.GetInputJSON()) }
+
+func TestNDJSONStreamsCompleteLines(t *testing.T) {
+	b := newLoading(t)
+	b = update(t, b, inputMsg{data: []byte("{\"a\":1}\n{\"b\"")})
+	if got := shown(b); got != "{\"a\":1}\n" || !b.isJSONLines {
+		t.Fatalf("after first batch: input %q, NDJSON %v; want the complete line as NDJSON", got, b.isJSONLines)
+	}
+	b = update(t, b, inputMsg{data: []byte(":2}\n")})
+	if got := shown(b); got != "{\"a\":1}\n{\"b\":2}\n" {
+		t.Fatalf("after second batch: input %q", got)
+	}
+	b = update(t, b, inputMsg{data: []byte(`{"c":3}`), eof: true})
+	if got := shown(b); got != "{\"a\":1}\n{\"b\":2}\n{\"c\":3}" {
+		t.Fatalf("at end: input %q, want the last line without a newline too", got)
+	}
+}
+
+func TestWaitingThenLoading(t *testing.T) {
+	b := newLoading(t)
+	if !strings.Contains(b.inputdata.View(), "Waiting for input...") {
+		t.Fatal("before any input: want the input panel to say it is waiting")
+	}
+	b = update(t, b, inputMsg{data: []byte("{\n")})
+	if !strings.Contains(b.inputdata.View(), "Loading...") {
+		t.Fatal("after input that cannot be shown yet: want Loading...")
+	}
+}
+
+func TestPrettyJSONWaitsForEnd(t *testing.T) {
+	b := newLoading(t)
+	b = update(t, b, inputMsg{data: []byte("{\n  \"a\": 1\n")})
+	if got := shown(b); got != "" {
+		t.Fatalf("before end: input %q, want nothing shown yet", got)
+	}
+	b = update(t, b, inputMsg{data: []byte("}\n"), eof: true})
+	if got := shown(b); got != "{\n  \"a\": 1\n}\n" || b.isJSONLines {
+		t.Fatalf("at end: input %q, NDJSON %v; want the whole document as JSON", got, b.isJSONLines)
+	}
+}
+
+func TestInvalidInputExits(t *testing.T) {
+	b := newLoading(t)
+	b = update(t, b, inputMsg{data: []byte("not json\n"), eof: true})
+	if b.ExitMessage == "" {
+		t.Fatal("want an exit message for invalid input")
+	}
+}
+
+func TestNewLineResultsAppendAndKeepFocus(t *testing.T) {
+	b := newReady(t, true)
+	b.results = []byte("1\n")
+	b.state = state.Input
+	b = update(t, b, queryResultMsg{rawResults: "2\n", from: 8, to: 16})
+	if b.state != state.Input || string(b.results) != "1\n2\n" || b.queriedTo != 16 {
+		t.Fatalf("state %v, results %q, queried to %d; want focus kept, results appended, 16", b.state, b.results, b.queriedTo)
+	}
+}
+
+func TestCatchUpQueriesOnlyNewLines(t *testing.T) {
+	b := newLoading(t)
+	b = update(t, b, inputMsg{data: []byte("{\"a\":1}\n")})
+	b.lastQuery, b.queriedTo, b.state = ".a", 8, state.Query
+	b = update(t, b, inputMsg{data: []byte("{\"a\":2}\n")})
+	var cmds []tea.Cmd
+	b.catchUp(&cmds)
+	if len(cmds) != 1 {
+		t.Fatalf("got %d commands, want one query for the new line", len(cmds))
+	}
+	got, ok := cmds[0]().(queryResultMsg)
+	if !ok {
+		t.Fatal("want a query result")
+	}
+	got.highlightedResults = ""
+	if want := (queryResultMsg{rawResults: "2\n", from: 8, to: 16}); got != want {
+		t.Fatalf("got %+v, want %+v: results for the new line only", got, want)
+	}
+}

@@ -3,7 +3,9 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -72,52 +74,23 @@ You can provide the input JSON or NDJSON either through a file or via standard i
 		viper.SetDefault(configKeysName.mouse, true)
 		mouse := viper.GetBool(configKeysName.mouse)
 
-		if isInputFromPipe() {
-			stdin, err := streamToBytes(os.Stdin)
+		// Input is read in the background, so the UI opens at once and
+		// NDJSON streams like `tail -f app.log | jqp` show lines as they arrive.
+		input, name := io.Reader(os.Stdin), "STDIN"
+		if !isInputFromPipe() {
+			file, err := getFile()
 			if err != nil {
 				return err
 			}
-			bubble, err := jqplayground.New(stdin, "STDIN", query, jqtheme, indent, mouse)
-			if err != nil {
-				return err
-			}
-			p := tea.NewProgram(bubble)
-			m, err := p.Run()
-			if err != nil {
-				return err
-			}
-			if m, ok := m.(jqplayground.Bubble); ok && m.ExitMessage != "" {
-				return errors.New(m.ExitMessage)
-			}
-			return nil
+			defer file.Close()
+			input, name = file, filepath.Base(flags.filepath)
 		}
 
-		// get the file
-		file, e := getFile()
-		if e != nil {
-			return e
-		}
-		defer file.Close()
-
-		// read the file
-		data, err := os.ReadFile(flags.filepath)
+		bubble, err := jqplayground.New(input, name, query, jqtheme, indent, mouse)
 		if err != nil {
 			return err
 		}
-
-		// get file info so we can get the filename
-		fi, err := os.Stat(flags.filepath)
-		if err != nil {
-			return err
-		}
-
-		bubble, err := jqplayground.New(data, fi.Name(), query, jqtheme, indent, mouse)
-		if err != nil {
-			return err
-		}
-		p := tea.NewProgram(bubble)
-
-		m, err := p.Run()
+		m, err := tea.NewProgram(bubble).Run()
 		if err != nil {
 			return err
 		}

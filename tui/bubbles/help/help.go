@@ -54,7 +54,7 @@ func (b Bubble) collectHelpBindings() []key.Binding {
 	case state.Running:
 		bindings = append(bindings, k.abort)
 	case state.Input, state.Output:
-		bindings = append(bindings, k.section, k.navigate, k.page, k.copyQuery, toggleBinding, k.save)
+		bindings = append(bindings, k.section, k.navigate, k.page, k.jump, k.copyQuery, toggleBinding, k.save)
 	case state.Save:
 		bindings = append(bindings, k.back)
 	default:

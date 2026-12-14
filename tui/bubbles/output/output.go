@@ -9,13 +9,16 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/noahgorstein/jqp/tui/theme"
+	"github.com/noahgorstein/jqp/tui/utils"
 )
 
 type Bubble struct {
 	Ready    bool
 	Styles   Styles
 	viewport viewport.Model
-	content  string
+	content  []byte
+	lines    []string
+	follow   bool
 	height   int
 	width    int
 }
@@ -28,7 +31,6 @@ func New(jqtheme theme.Theme) Bubble {
 	b := Bubble{
 		Styles:   styles,
 		viewport: v,
-		content:  "",
 	}
 	return b
 }
@@ -51,18 +53,30 @@ func (b *Bubble) SetSize(width, height int) {
 }
 
 func (b *Bubble) GetContent() string {
-	return b.content
+	return string(b.content)
 }
 
 func (b *Bubble) SetContent(content string) {
-	b.content = content
-	wrappedContent := lipgloss.NewStyle().Width(b.viewport.Width() - 1).Render(content)
+	b.content, b.lines = nil, nil
+	b.AppendContent(content)
+}
 
-	b.viewport.SetContent(wrappedContent)
+// AppendContent adds content after what the panel shows, wrapping only the
+// new content.
+func (b *Bubble) AppendContent(content string) {
+	b.content = append(b.content, content...)
+	if content != "" || b.lines == nil {
+		b.lines = utils.AppendWrapped(b.lines, content, b.viewport.Width()-1)
+	}
+	b.viewport.SetContentLines(b.lines)
+	if b.follow {
+		b.viewport.GotoBottom()
+	}
 }
 
 func (b *Bubble) ScrollToTop() {
 	b.viewport.GotoTop()
+	b.follow = false
 }
 
 func (b Bubble) View() string {
@@ -80,13 +94,7 @@ func (Bubble) Init() tea.Cmd {
 }
 
 func (b Bubble) Update(msg tea.Msg) (Bubble, tea.Cmd) {
-	var (
-		cmd  tea.Cmd
-		cmds []tea.Cmd
-	)
-
-	b.viewport, cmd = b.viewport.Update(msg)
-	cmds = append(cmds, cmd)
-
-	return b, tea.Batch(cmds...)
+	var cmd tea.Cmd
+	cmd, b.follow = utils.Scroll(&b.viewport, msg, b.follow)
+	return b, cmd
 }

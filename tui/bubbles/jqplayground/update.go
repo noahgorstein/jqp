@@ -55,16 +55,16 @@ func (b *Bubble) resizeBubbles() {
 //nolint:revive // don't see a more elegant way to reduce complexity here since types can't be keys in a map
 func (b *Bubble) handleMessage(msg tea.Msg, cmds *[]tea.Cmd) {
 	switch msg := msg.(type) {
-	case setupMsg:
-		b.isJSONLines = msg.isJSONLines
+	case inputMsg:
+		b.handleInput(msg, cmds)
+	case inputdata.ContentMsg:
+		b.handleContent(msg, cmds)
 	case tea.WindowSizeMsg:
 		b.handleWindowSizeMsg(msg)
 	case tea.KeyPressMsg:
 		b.handleKeyMsg(msg, cmds)
 	case tea.MouseClickMsg:
 		b.handleClick(msg)
-	case initialQueryMsg:
-		b.executeQuery(cmds)
 	case queryResultMsg:
 		b.handleQueryResultMsg(msg, cmds)
 	case writeToFileMsg:
@@ -75,18 +75,27 @@ func (b *Bubble) handleMessage(msg tea.Msg, cmds *[]tea.Cmd) {
 		b.handleCopyQueryToClipboardMsg(cmds)
 	case errorMsg:
 		b.handleErrorMsg(msg, cmds)
-	case invalidInputMsg:
-		b.handleInvalidInput(cmds)
-	case inputdata.ReadyMsg:
-		b.state = state.Query
 	}
 }
 
 func (b *Bubble) handleQueryResultMsg(msg queryResultMsg, cmds *[]tea.Cmd) {
+	b.cancel = nil
+	b.queriedTo = msg.to
+	defer b.catchUp(cmds)
+	if msg.err != nil {
+		b.handleErrorMsg(errorMsg{error: msg.err}, cmds)
+		return
+	}
+	// Results for new lines are added without moving focus or scrolling.
+	if msg.from > 0 {
+		b.results = append(b.results, msg.rawResults...)
+		b.output.AppendContent(msg.highlightedResults)
+		return
+	}
+	b.results = []byte(msg.rawResults)
+	b.output.SetContent(msg.highlightedResults)
 	b.state = state.Query
 	b.output.ScrollToTop()
-	b.output.SetContent(msg.highlightedResults)
-	b.results = msg.rawResults
 	*cmds = append(*cmds, b.statusbar.NewStatusMessage("Successfully executed query.", true))
 }
 
@@ -221,11 +230,31 @@ func (b *Bubble) handleEsc() {
 }
 
 func (b *Bubble) executeQuery(cmds *[]tea.Cmd) {
+	b.lastQuery = b.queryinput.GetInputValue()
 	b.queryinput.RotateHistory()
 	b.state = state.Running
+	b.runQuery(cmds, 0)
+}
+
+// catchUp runs the last query on NDJSON lines read since its results were
+// made. While a query runs it waits: that query's result calls it again.
+func (b *Bubble) catchUp(cmds *[]tea.Cmd) {
+	if b.cancel == nil && b.lastQuery != "" && b.isJSONLines && b.queriedTo < len(b.inputdata.GetInputJSON()) {
+		b.runQuery(cmds, b.queriedTo)
+	}
+}
+
+// runQuery cancels any query still running, so an older result can't
+// replace a newer one, and starts the last query on the input from byte
+// offset from on. NDJSON lines are queried one by one, so results for new
+// lines can be added to the ones already shown.
+func (b *Bubble) runQuery(cmds *[]tea.Cmd, from int) {
+	if b.cancel != nil {
+		b.cancel()
+	}
 	var ctx context.Context
 	ctx, b.cancel = context.WithCancel(context.Background())
-	*cmds = append(*cmds, b.executeQueryCommand(ctx))
+	*cmds = append(*cmds, b.executeQueryCommand(ctx, from))
 }
 
 func (b *Bubble) handleEnter(cmds *[]tea.Cmd) {

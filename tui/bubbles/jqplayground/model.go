@@ -1,6 +1,7 @@
 package jqplayground
 
 import (
+	"io"
 	"os"
 	"time"
 
@@ -29,7 +30,7 @@ type Bubble struct {
 	help             help.Bubble
 	statusbar        statusbar.Bubble
 	fileselector     fileselector.Bubble
-	results          string
+	results          []byte
 	cancel           func()
 	theme            theme.Theme
 	indent           int
@@ -37,9 +38,15 @@ type Bubble struct {
 	ExitMessage      string
 	isJSONLines      bool
 	showInputPanel   bool
+	input            io.Reader
+	chunks           chan []byte
+	pending          []byte
+	inputDone        bool
+	lastQuery        string
+	queriedTo        int
 }
 
-func New(inputJSON []byte, filename string, query string, jqtheme theme.Theme, indent int, mouse bool) (Bubble, error) {
+func New(input io.Reader, filename string, query string, jqtheme theme.Theme, indent int, mouse bool) (Bubble, error) {
 	workingDirectory, err := os.Getwd()
 	if err != nil {
 		return Bubble{}, err
@@ -51,7 +58,7 @@ func New(inputJSON []byte, filename string, query string, jqtheme theme.Theme, i
 
 	fs.SetInput(workingDirectory)
 
-	inputData, err := inputdata.New(inputJSON, filename, jqtheme, indent)
+	inputData, err := inputdata.New(filename, jqtheme, indent)
 	if err != nil {
 		return Bubble{}, err
 	}
@@ -73,6 +80,8 @@ func New(inputJSON []byte, filename string, query string, jqtheme theme.Theme, i
 		indent:           indent,
 		mouse:            mouse,
 		showInputPanel:   true,
+		input:            input,
+		chunks:           make(chan []byte),
 	}
 	return b, nil
 }
