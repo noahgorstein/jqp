@@ -98,7 +98,7 @@ func TestCatchUpQueriesOnlyNewLines(t *testing.T) {
 	if !ok {
 		t.Fatal("want a query result")
 	}
-	got.parts[0].highlighted = "2\n"
+	got.parts[0].indented = "2\n"
 	if want := withGen(result("2\n", 8, 16), b.gen); !reflect.DeepEqual(got, withQuery(want, ".a")) {
 		t.Fatalf("got %+v; want results for the new line only, from 8 to 16", got)
 	}
@@ -106,7 +106,7 @@ func TestCatchUpQueriesOnlyNewLines(t *testing.T) {
 
 // content is the highlighted input for data, as Append returns it.
 func content(data []byte, records int) inputdata.ContentMsg {
-	return inputdata.ContentMsg{Parts: []inputdata.Part{{Content: bytes.NewBuffer(data), Bytes: len(data), Records: records}}}
+	return inputdata.ContentMsg{Parts: []inputdata.Part{{Content: string(data), Bytes: len(data), Records: records}}}
 }
 
 // lines returns n NDJSON lines.
@@ -293,7 +293,7 @@ func TestStartsDocument(t *testing.T) {
 
 // result is a query result for the input from:to, with raw as its results.
 func result(raw string, from, to int) queryResultMsg {
-	return queryResultMsg{parts: []resultPart{{to: to, raw: raw, highlighted: raw}}, from: from, to: to}
+	return queryResultMsg{parts: []resultPart{{to: to, raw: raw, indented: raw}}, from: from, to: to}
 }
 
 func withQuery(m queryResultMsg, query string) queryResultMsg {

@@ -74,11 +74,11 @@ func TestReflowWrapsForNewWidth(t *testing.T) {
 		t.Fatal("reflow before any input: want the placeholder kept")
 	}
 	add(t, &b, `{"msg":"`+strings.Repeat("word ", 30)+`"}`+"\n")
-	narrow := len(b.lines)
+	narrow := b.lines.Len()
 	b.SetSize(200, 20)
 	b.Reflow()
-	if len(b.lines) >= narrow || b.segments[0].lines != len(b.lines) {
-		t.Fatalf("got %d lines (segment says %d), want fewer than %d at a wider width", len(b.lines), b.segments[0].lines, narrow)
+	if b.lines.Len() >= narrow || b.segments[0].lines != b.lines.Len() {
+		t.Fatalf("got %d lines (segment says %d), want fewer than %d at a wider width", b.lines.Len(), b.segments[0].lines, narrow)
 	}
 }
 

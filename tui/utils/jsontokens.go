@@ -43,11 +43,17 @@ func jsonToken(src string, i int) (int, chroma.TokenType) {
 // stringToken returns the length of the string at src[i], and whether it is
 // an object key.
 func stringToken(src string, i int) (int, chroma.TokenType) {
-	n := stringEnd(src, i) - i
-	if strings.HasPrefix(strings.TrimLeft(src[i+n:], " \t\r\n"), ":") {
-		return n, chroma.NameTag
+	rest := stringRest(src[i+1:], inString)
+	return len(src) - i - len(rest), stringType(rest)
+}
+
+// stringType returns the type of a string followed by rest: a key if a
+// colon follows it.
+func stringType(rest string) chroma.TokenType {
+	if strings.HasPrefix(strings.TrimLeft(rest, " \t\r\n"), ":") {
+		return chroma.NameTag
 	}
-	return n, chroma.LiteralStringDouble
+	return chroma.LiteralStringDouble
 }
 
 func numberType(number string) chroma.TokenType {
@@ -62,16 +68,13 @@ func spanOf(s, chars string) int {
 	return len(s) - len(strings.TrimLeft(s, chars))
 }
 
-// stringEnd returns the index just past the JSON string starting at src[i].
-func stringEnd(src string, i int) int {
-	for j := i + 1; j < len(src); j++ {
-		switch src[j] {
-		case '\\':
-			j++
-		case '"':
-			return j + 1
-		default:
+// stringRest returns what follows the end of a string in s, for s starting
+// inside the string in state st.
+func stringRest(s string, st StringState) string {
+	for i := range len(s) {
+		if st = st.step(s[i]); st == outsideString {
+			return s[i+1:]
 		}
 	}
-	return len(src)
+	return ""
 }

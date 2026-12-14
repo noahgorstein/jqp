@@ -119,14 +119,14 @@ func (b *Bubble) showResults(msg queryResultMsg) {
 
 // addResults adds results after the ones shown, one output chunk per part.
 func (b *Bubble) addResults(parts []resultPart) {
-	highlighted := make([]string, len(parts))
+	indented := make([]string, len(parts))
 	for i, p := range parts {
 		b.results = append(b.results, p.raw...)
 		b.resultChunks = append(b.resultChunks, resultChunk{p.to, len(p.raw), p.failed})
 		b.failed += p.failed
-		highlighted[i] = p.highlighted
+		indented[i] = p.indented
 	}
-	b.output.AppendContent(highlighted...)
+	b.output.AppendContent(indented...)
 	b.output.SetFailed(b.failed)
 }
 

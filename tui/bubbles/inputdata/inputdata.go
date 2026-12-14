@@ -20,9 +20,11 @@ type Bubble struct {
 	height    int
 	width     int
 	inputJSON []byte
-	lines     []string
-	follow    bool
-	maxLines  int
+	lines     utils.Lines
+	// highlighter colors the lines on screen.
+	highlighter utils.Highlighter
+	follow      bool
+	maxLines    int
 	// base is how many bytes of input were dropped from the start, so offsets
 	// into the input stay valid after old lines are dropped.
 	base    int
@@ -39,7 +41,7 @@ type Bubble struct {
 }
 
 // segment is one part of the input: its bytes and NDJSON lines, and its
-// highlighted content and the lines that takes in the panel. The panel's
+// indented content and the lines that takes in the panel. The panel's
 // lines are substrings of the content, so keeping it costs little memory.
 type segment struct {
 	bytes, records, lines int
@@ -63,6 +65,8 @@ func New(filename string, jqtheme theme.Theme, indent, maxLines int) (Bubble, er
 		theme:    jqtheme,
 		indent:   indent,
 		maxLines: maxLines,
+
+		highlighter: utils.NewHighlighter(jqtheme.ChromaStyle),
 	}
 	return b, nil
 }
@@ -104,7 +108,7 @@ func (b Bubble) View() string {
 
 	info := b.styles.infoStyle.Render(fmt.Sprintf("%s | %s", lipgloss.NewStyle().Italic(true).Render(b.label()), scrollPercent))
 	footer := lipgloss.PlaceHorizontal(b.viewport.Width(), lipgloss.Right, info)
-	content := lipgloss.JoinVertical(lipgloss.Left, b.viewport.View(), footer)
+	content := lipgloss.JoinVertical(lipgloss.Left, b.lines.View(b.viewport, b.highlighter), footer)
 
 	return b.styles.containerStyle.Render(content)
 }
@@ -124,19 +128,19 @@ func (b Bubble) label() string {
 	return fmt.Sprintf("%s (%s)", b.filename, strings.Join(notes, ", "))
 }
 
-// ContentMsg carries highlighted input to add to the panel with AddContent.
+// ContentMsg carries indented input to add to the panel with AddContent.
 type ContentMsg struct {
 	Parts []Part
 }
 
-// Part is highlighted input, and the size of the input it shows. Old input
+// Part is indented input, and the size of the input it shows. Old input
 // is dropped a whole part at a time.
 type Part struct {
-	Content        *bytes.Buffer
+	Content        string
 	Bytes, Records int
 }
 
-// Append adds data to the input and returns a command that highlights just
+// Append adds data to the input and returns a command that indents just
 // that data, off the UI goroutine, as a ContentMsg. NDJSON lines that aren't
 // JSON are left out and counted, lines beyond maxLines are dropped from the
 // start of data, and the rest is split into parts
@@ -153,12 +157,11 @@ func (b *Bubble) Append(data []byte, isJSONLines bool) tea.Cmd {
 	start := len(b.inputJSON)
 	b.inputJSON = append(b.inputJSON, data...)
 	data = b.inputJSON[start:]
-	style, indent := b.theme.ChromaStyle, b.indent
+	indent := b.indent
 	return func() tea.Msg {
 		var msg ContentMsg
 		for _, p := range splitLines(data, partLines) {
-			content, _ := utils.Prettify(p, style, isJSONLines, indent)
-			msg.Parts = append(msg.Parts, Part{content, len(p), countLines(p)})
+			msg.Parts = append(msg.Parts, Part{utils.Indent(p, isJSONLines, indent), len(p), countLines(p)})
 		}
 		return msg
 	}
@@ -220,7 +223,7 @@ func (b *Bubble) Follow() {
 
 // Loading shows "Loading..." until content is added or lines are skipped.
 func (b *Bubble) Loading() {
-	if b.lines == nil && b.skipped == 0 {
+	if b.lines.Len() == 0 && b.skipped == 0 {
 		b.viewport.SetContent("Loading...")
 	}
 }
@@ -228,21 +231,18 @@ func (b *Bubble) Loading() {
 // Skip counts n lines left out while waiting for JSON.
 func (b *Bubble) Skip(n int) {
 	b.skipped += n
-	if b.lines == nil {
+	if b.lines.Len() == 0 {
 		b.viewport.SetContent("Waiting for JSON...")
 	}
 }
 
-// AddContent shows highlighted input after what the panel already shows,
+// AddContent shows indented input after what the panel already shows,
 // wrapping only the new content.
 // ponytail: the viewport still measures every line's width on each update;
 // that grows with the input, so a very long stream redraws more slowly.
 func (b *Bubble) AddContent(msg ContentMsg) {
 	for _, p := range msg.Parts {
-		s := segment{bytes: p.Bytes, records: p.Records}
-		if p.Content != nil {
-			s.content = p.Content.String()
-		}
+		s := segment{bytes: p.Bytes, records: p.Records, content: p.Content}
 		b.segments = append(b.segments, b.wrap(s))
 		b.records += p.Records
 	}
@@ -252,12 +252,12 @@ func (b *Bubble) AddContent(msg ContentMsg) {
 // wrap adds the segment's content to the panel's lines, wrapped to the
 // panel's width, and returns the segment with how many lines it took.
 func (b *Bubble) wrap(s segment) segment {
-	before := len(b.lines)
+	before := b.lines.Len()
 	b.wrapWidth = b.viewport.Width() - 3
 	if s.content != "" {
-		b.lines = utils.AppendWrapped(b.lines, s.content, b.wrapWidth)
+		b.lines.Append(s.content, b.wrapWidth)
 	}
-	s.lines = len(b.lines) - before
+	s.lines = b.lines.Len() - before
 	return s
 }
 
@@ -266,7 +266,7 @@ func (b *Bubble) Reflow() {
 	if len(b.segments) == 0 || b.viewport.Width()-3 == b.wrapWidth {
 		return
 	}
-	b.lines = nil
+	b.lines = utils.Lines{}
 	for i, s := range b.segments {
 		b.segments[i] = b.wrap(s)
 	}
@@ -277,7 +277,7 @@ func (b *Bubble) Reflow() {
 // lines after dropped lines above them are removed.
 func (b *Bubble) show(dropped int) {
 	offset := b.viewport.YOffset() - dropped
-	b.viewport.SetContentLines(b.lines)
+	b.viewport.SetContentLines(b.lines.Text)
 	b.viewport.SetYOffset(offset)
 	if b.follow {
 		b.viewport.GotoBottom()
@@ -320,7 +320,8 @@ func (b *Bubble) trim() int {
 	for b.maxLines > 0 && b.records > b.maxLines && len(b.segments) > 1 {
 		s := b.segments[0]
 		b.segments = b.segments[1:]
-		b.inputJSON, b.lines = b.inputJSON[s.bytes:], b.lines[s.lines:]
+		b.inputJSON = b.inputJSON[s.bytes:]
+		b.lines.Drop(s.lines)
 		b.base, b.records, dropped = b.base+s.bytes, b.records-s.records, dropped+s.lines
 		b.dropped = true
 	}
