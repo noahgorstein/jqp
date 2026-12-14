@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/alecthomas/chroma/v2"
 	"github.com/atotto/clipboard"
 	"github.com/itchyny/gojq"
 
@@ -40,10 +39,10 @@ type queryResultMsg struct {
 }
 
 // resultPart is the results for the input up to offset to, raw and
-// highlighted.
+// indented.
 type resultPart struct {
-	to, failed       int
-	raw, highlighted string
+	to, failed    int
+	raw, indented string
 }
 
 // resultChunk is results added at once: the input offset they cover up to,
@@ -163,13 +162,13 @@ func runQueryOnInput(ctx context.Context, query *gojq.Query, data []byte, isJSON
 // a newer query, returns no message.
 func (b *Bubble) executeQueryCommand(ctx context.Context, query string, from int) tea.Cmd {
 	isJSONLines := b.isJSONLines
-	style, indent := b.theme.ChromaStyle, b.indent
+	indent := b.indent
 	data, base := b.inputdata.GetInputJSON(), b.inputdata.Base()
 	data = data[:b.inputdata.QueryEnd()-base]
 	msg := queryResultMsg{query: query, from: from, to: base + len(data), gen: b.gen}
 	pieces := splitInput(data, base, max(from, base), b.inputdata.PartEnds())
 	return func() tea.Msg {
-		if !msg.run(ctx, pieces, isJSONLines, style, indent) {
+		if !msg.run(ctx, pieces, isJSONLines, indent) {
 			return nil
 		}
 		return msg
@@ -178,7 +177,7 @@ func (b *Bubble) executeQueryCommand(ctx context.Context, query string, from int
 
 // run runs the message's query on each piece of input in turn, until one
 // fails the query. It reports false if the query was canceled.
-func (m *queryResultMsg) run(ctx context.Context, pieces []inputPiece, isJSONLines bool, style *chroma.Style, indent int) bool {
+func (m *queryResultMsg) run(ctx context.Context, pieces []inputPiece, isJSONLines bool, indent int) bool {
 	query, err := gojq.Parse(m.query)
 	if err != nil {
 		m.err = err
@@ -189,7 +188,7 @@ func (m *queryResultMsg) run(ctx context.Context, pieces []inputPiece, isJSONLin
 		if ctx.Err() != nil {
 			return false
 		}
-		if m.addResults(p.to, results, err, style, indent); m.err != nil {
+		if m.addResults(p.to, results, err, indent); m.err != nil {
 			break
 		}
 	}
@@ -215,10 +214,10 @@ func splitInput(data []byte, base, from int, ends []int) []inputPiece {
 	return append(pieces, inputPiece{data[from-base:], base + len(data)})
 }
 
-// addResults adds the results for the input up to offset to, highlighted,
+// addResults adds the results for the input up to offset to, indented,
 // unless an earlier part failed the query. Lines the query failed on are
 // counted, and don't fail it.
-func (m *queryResultMsg) addResults(to int, results string, err error, style *chroma.Style, indent int) {
+func (m *queryResultMsg) addResults(to int, results string, err error, indent int) {
 	var failed *lineErrors
 	n := 0
 	if errors.As(err, &failed) {
@@ -229,12 +228,7 @@ func (m *queryResultMsg) addResults(to int, results string, err error, style *ch
 		m.err = err
 		return
 	}
-	highlighted, err := utils.Prettify([]byte(results), style, true, indent)
-	if err != nil {
-		m.err = err
-		return
-	}
-	m.parts = append(m.parts, resultPart{to, n, results, highlighted.String()})
+	m.parts = append(m.parts, resultPart{to, n, results, utils.Indent([]byte(results), true, indent)})
 }
 
 func (b Bubble) saveOutput() tea.Cmd {

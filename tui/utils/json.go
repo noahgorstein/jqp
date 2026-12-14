@@ -4,14 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"io"
 	"regexp"
 	"strings"
-
-	"github.com/alecthomas/chroma/v2"
-	"github.com/alecthomas/chroma/v2/formatters"
-	"github.com/alecthomas/chroma/v2/lexers"
-	"github.com/alecthomas/chroma/v2/styles"
 )
 
 // DefaultIndent is the number of spaces used to indent prettified JSON when the
@@ -49,31 +43,6 @@ func IsValidInput(data []byte) (isValidJSON bool, isValidJSONLines bool, err err
 	return isValidJSON, isValidJSONLines, nil
 }
 
-func highlightJSON(w io.Writer, source string, style *chroma.Style) error {
-	l := lexers.Get("json")
-	if l == nil {
-		l = lexers.Fallback
-	}
-	l = chroma.Coalesce(l)
-
-	it, err := l.Tokenise(nil, source)
-	if err != nil {
-		return err
-	}
-	return formatTokens(w, it, style)
-}
-
-func formatTokens(w io.Writer, it chroma.Iterator, style *chroma.Style) error {
-	f := formatters.Get(getTerminalColorSupport())
-	if f == nil {
-		f = formatters.Fallback
-	}
-	if style == nil {
-		style = styles.Fallback
-	}
-	return f.Format(w, style, it)
-}
-
 func IsValidJSON(input []byte) error {
 	var js json.RawMessage
 	return json.Unmarshal(input, &js)
@@ -88,64 +57,28 @@ func IsValidJSONLines(input []byte) error {
 	return nil
 }
 
-func indentJSON(input *[]byte, output *bytes.Buffer, indent string) error {
-	err := IsValidJSON(*input)
-	if err != nil {
-		return nil
-	}
-	err = json.Indent(output, []byte(*input), "", indent)
-	if err != nil {
-		return err
-	}
-	return nil
-}
-
-func prettifyJSON(input []byte, chromaStyle *chroma.Style, indent string) (*bytes.Buffer, error) {
-	var indentedBuf bytes.Buffer
-	err := indentJSON(&input, &indentedBuf, indent)
-	if err != nil {
-		return nil, err
-	}
-	if indentedBuf.Len() == 0 {
-		err := highlightJSON(&indentedBuf, string(input), chromaStyle)
-		if err != nil {
-			return nil, err
-		}
-		return &indentedBuf, nil
-	}
-	var highlightedBuf bytes.Buffer
-	err = formatTokens(&highlightedBuf, jsonTokens(indentedBuf.String()), chromaStyle)
-	if err != nil {
-		return nil, err
-	}
-	return &highlightedBuf, nil
-}
-
-// Prettify indents and syntax-highlights the input JSON (or NDJSON when
-// isJSONLines is true). The indent argument is the number of spaces used for
-// each indentation level; values below 1 fall back to DefaultIndent.
-func Prettify(inputJSON []byte, chromaStyle *chroma.Style, isJSONLines bool, indent int) (*bytes.Buffer, error) {
+// Indent indents JSON, or each line of NDJSON when isJSONLines is true,
+// with indent spaces a level; values below 1 fall back to DefaultIndent.
+// Input that isn't valid JSON is kept as it is. Panels color it as they
+// show it.
+func Indent(input []byte, isJSONLines bool, indent int) string {
 	unit := indentUnit(indent)
-	if !isJSONLines {
-		return prettifyJSON(inputJSON, chromaStyle, unit)
-	}
-
 	var buf bytes.Buffer
-	processLine := func(line []byte) error {
-		hightlighedLine, err := prettifyJSON(line, chromaStyle, unit)
-		if err != nil {
-			return err
-		}
-		buf.Write(hightlighedLine.Bytes())
-		return buf.WriteByte('\n')
+	if !isJSONLines {
+		indentOne(&buf, input, unit)
+		return buf.String()
 	}
+	for line := range bytes.Lines(input) {
+		indentOne(&buf, bytes.TrimRight(line, "\r\n"), unit)
+		buf.WriteByte('\n')
+	}
+	return buf.String()
+}
 
-	const maxBufferSize = 100 * 1024 * 1024 // 100MB max buffer size
-	err := ScanLinesWithDynamicBufferSize(inputJSON, maxBufferSize, processLine)
-	if err != nil {
-		return nil, err
+func indentOne(buf *bytes.Buffer, input []byte, unit string) {
+	if json.Indent(buf, input, "", unit) != nil {
+		buf.Write(input)
 	}
-	return &buf, nil
 }
 
 // JSONLines returns the JSON in each line of data, as JSONInLine finds it,

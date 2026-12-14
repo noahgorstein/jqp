@@ -17,8 +17,10 @@ type Bubble struct {
 	Styles   Styles
 	viewport viewport.Model
 	chunks   []chunk
-	lines    []string
-	follow   bool
+	lines    utils.Lines
+	// highlighter colors the lines on screen.
+	highlighter utils.Highlighter
+	follow      bool
 	// failed counts input lines the query failed on, shown in the label.
 	failed int
 	// wrapWidth is the width lines were last wrapped to.
@@ -41,6 +43,8 @@ func New(jqtheme theme.Theme) Bubble {
 	b := Bubble{
 		Styles:   styles,
 		viewport: v,
+
+		highlighter: utils.NewHighlighter(jqtheme.ChromaStyle),
 	}
 	return b
 }
@@ -68,32 +72,32 @@ func (b *Bubble) Reflow() {
 		return
 	}
 	b.wrapWidth = b.viewport.Width() - 1
-	b.lines = nil
+	b.lines = utils.Lines{}
 	for i, c := range b.chunks {
-		before := len(b.lines)
+		before := b.lines.Len()
 		if c.content != "" {
-			b.lines = utils.AppendWrapped(b.lines, c.content, b.wrapWidth)
+			b.lines.Append(c.content, b.wrapWidth, b.highlighter)
 		}
-		b.chunks[i].lines = len(b.lines) - before
+		b.chunks[i].lines = b.lines.Len() - before
 	}
 	b.show(0)
 }
 
 // Clear removes all content.
 func (b *Bubble) Clear() {
-	b.chunks, b.lines = nil, nil
+	b.chunks, b.lines = nil, utils.Lines{}
 }
 
 // AppendContent adds each content after what the panel shows, as a chunk
 // of its own, wrapping only the new content.
 func (b *Bubble) AppendContent(contents ...string) {
 	for _, content := range contents {
-		before := len(b.lines)
+		before := b.lines.Len()
 		if content != "" {
 			b.wrapWidth = b.viewport.Width() - 1
-			b.lines = utils.AppendWrapped(b.lines, content, b.wrapWidth)
+			b.lines.Append(content, b.wrapWidth, b.highlighter)
 		}
-		b.chunks = append(b.chunks, chunk{content, len(b.lines) - before})
+		b.chunks = append(b.chunks, chunk{content, b.lines.Len() - before})
 	}
 	b.show(0)
 }
@@ -105,7 +109,8 @@ func (b *Bubble) DropFirst() {
 		return
 	}
 	dropped := b.chunks[0].lines
-	b.chunks, b.lines = b.chunks[1:], b.lines[dropped:]
+	b.chunks = b.chunks[1:]
+	b.lines.Drop(dropped)
 	b.show(dropped)
 }
 
@@ -113,7 +118,7 @@ func (b *Bubble) DropFirst() {
 // lines after dropped lines above them are removed.
 func (b *Bubble) show(dropped int) {
 	offset := b.viewport.YOffset() - dropped
-	b.viewport.SetContentLines(b.lines)
+	b.viewport.SetContentLines(b.lines.Text)
 	b.viewport.SetYOffset(offset)
 	if b.follow {
 		b.viewport.GotoBottom()
@@ -147,7 +152,7 @@ func (b Bubble) View() string {
 	}
 	info := b.Styles.infoStyle.Render(fmt.Sprintf("%s | %s", lipgloss.NewStyle().Italic(true).Render(label), scrollPercent))
 	footer := lipgloss.PlaceHorizontal(b.viewport.Width(), lipgloss.Right, info)
-	content := lipgloss.JoinVertical(lipgloss.Left, b.viewport.View(), footer)
+	content := lipgloss.JoinVertical(lipgloss.Left, b.lines.View(b.viewport, b.highlighter), footer)
 
 	return b.Styles.containerStyle.Render(content)
 }

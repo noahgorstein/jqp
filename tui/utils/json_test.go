@@ -1,13 +1,9 @@
 package utils
 
 import (
-	"bytes"
-	"regexp"
 	"strings"
 	"testing"
 )
-
-var ansiEscape = regexp.MustCompile(`\x1b\[[0-9;]*m`)
 
 func TestIndentUnit(t *testing.T) {
 	tests := []struct {
@@ -31,53 +27,22 @@ func TestIndentUnit(t *testing.T) {
 	}
 }
 
-func assertIndentJSON(t *testing.T, indent, want string) {
-	t.Helper()
-
-	data := []byte(`{"a":{"b":1}}`)
-	var out bytes.Buffer
-	if err := indentJSON(&data, &out, indent); err != nil {
-		t.Fatalf("indentJSON returned error: %v", err)
+func TestIndent(t *testing.T) {
+	tests := []struct {
+		input       string
+		isJSONLines bool
+		indent      int
+		want        string
+	}{
+		{`{"a":{"b":1}}`, false, 2, "{\n  \"a\": {\n    \"b\": 1\n  }\n}"},
+		{`{"a":{"b":1}}`, false, 4, "{\n    \"a\": {\n        \"b\": 1\n    }\n}"},
+		{"not json", false, 2, "not json"},
+		{"{\"a\":1}\n[1]\r\n", true, 2, "{\n  \"a\": 1\n}\n[\n  1\n]\n"},
 	}
-	if out.String() != want {
-		t.Errorf("indentJSON with %q =\n%q\nwant\n%q", indent, out.String(), want)
-	}
-}
-
-func TestIndentJSON(t *testing.T) {
-	t.Run("two spaces", func(t *testing.T) {
-		assertIndentJSON(t, "  ", "{\n  \"a\": {\n    \"b\": 1\n  }\n}")
-	})
-	t.Run("four spaces", func(t *testing.T) {
-		assertIndentJSON(t, "    ", "{\n    \"a\": {\n        \"b\": 1\n    }\n}")
-	})
-}
-
-func TestIndentJSONInvalidInputIsNoop(t *testing.T) {
-	var out bytes.Buffer
-	data := []byte("not json")
-	if err := indentJSON(&data, &out, "  "); err != nil {
-		t.Fatalf("indentJSON returned error for invalid input: %v", err)
-	}
-	if out.Len() != 0 {
-		t.Errorf("expected no output for invalid input, got %q", out.String())
-	}
-}
-
-func TestPrettifyRespectsIndent(t *testing.T) {
-	input := []byte(`{"a":{"b":1}}`)
-
-	buf, err := Prettify(input, nil, false, 2)
-	if err != nil {
-		t.Fatalf("Prettify returned error: %v", err)
-	}
-
-	// Highlighting wraps tokens in ANSI escapes, so strip them before comparing
-	// against the expected 2-space indented output.
-	got := ansiEscape.ReplaceAllString(buf.String(), "")
-	want := "{\n  \"a\": {\n    \"b\": 1\n  }\n}"
-	if got != want {
-		t.Errorf("Prettify with indent 2 =\n%q\nwant\n%q", got, want)
+	for _, tt := range tests {
+		if got := Indent([]byte(tt.input), tt.isJSONLines, tt.indent); got != tt.want {
+			t.Errorf("Indent(%q, %v, %d) = %q, want %q", tt.input, tt.isJSONLines, tt.indent, got, tt.want)
+		}
 	}
 }
 
