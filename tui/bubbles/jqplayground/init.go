@@ -115,7 +115,7 @@ func (b *Bubble) keepJSONLines(data []byte, cmds *[]tea.Cmd) []byte {
 	kept, skipped := utils.JSONLines(data)
 	if skipped > 0 {
 		b.skipped += skipped
-		*cmds = append(*cmds, b.statusbar.NewStatusMessage(fmt.Sprintf("Skipped %d lines that aren't JSON.", b.skipped), false))
+		*cmds = append(*cmds, b.statusbar.NewStatusMessage(fmt.Sprintf("Lines skipped because they aren't JSON: %d", b.skipped), false))
 	}
 	return kept
 }
