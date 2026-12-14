@@ -50,8 +50,8 @@ type Bubble struct {
 	queriedTo int
 	// gen numbers query runs; only the latest run's results are used.
 	gen int
-	// skipped counts NDJSON lines left out because they aren't JSON.
-	skipped int
+	// scan decides the input's format.
+	scan formatScan
 }
 
 // New returns a playground that reads input in the background. maxLines caps

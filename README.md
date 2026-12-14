@@ -81,7 +81,7 @@ Newline-delimited JSON (NDJSON) on STDIN is shown as it arrives, so you can expl
 ➜ tail -f app.log | jqp 'select(.level == "error")'
 ```
 
-New lines are added to the input panel, and the current query runs on them as they arrive. While input keeps arriving, both panels follow the newest lines; scroll up to stay where you are, and press `G` to follow again. Lines that aren't JSON, such as a startup banner, are skipped, and the status bar says how many.
+New lines are added to the input panel, and the current query runs on them as they arrive. While input keeps arriving, both panels follow the newest lines; scroll up to stay where you are, and press `G` to follow again. Lines that aren't JSON, such as a startup banner, are skipped and counted in the input panel's label. If the query fails on some lines, results from the other lines are kept, as `jq` does, and the output panel's label counts the failures.
 
 To keep memory bounded, `jqp` keeps the newest 100,000 NDJSON lines from STDIN and drops older ones along with their results. Old lines are dropped in steps of a tenth of the limit, so between 90% and 100% of it is kept. A file opened with `-f` is always shown in full. The input panel shows how many lines it is keeping once it starts dropping them. Change the limit with `--max-lines` or the `maxLines` [configuration option](#configuration), or set it to `0` to keep every line.
 

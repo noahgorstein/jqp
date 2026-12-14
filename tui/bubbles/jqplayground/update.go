@@ -80,7 +80,8 @@ func (b *Bubble) handleMessage(msg tea.Msg, cmds *[]tea.Cmd) {
 
 // handleQueryResultMsg shows the results of the latest query run. A new
 // query that fails leaves the shown results, and the query that keeps them
-// up to date, as they were. New lines whose query fails get no results.
+// up to date, as they were. NDJSON lines the query fails on are counted in
+// the output label; a new query also says why in the status bar.
 func (b *Bubble) handleQueryResultMsg(msg queryResultMsg, cmds *[]tea.Cmd) {
 	if msg.gen != b.gen {
 		return
@@ -100,15 +101,25 @@ func (b *Bubble) handleQueryResultMsg(msg queryResultMsg, cmds *[]tea.Cmd) {
 	if msg.from > 0 {
 		b.results = append(b.results, msg.rawResults...)
 		b.output.AppendContent(msg.highlightedResults)
+		b.output.AddFailed(msg.failed)
 		b.resultChunks = append(b.resultChunks, resultChunk{msg.to, len(msg.rawResults)})
 		return
 	}
 	b.results = []byte(msg.rawResults)
 	b.output.SetContent(msg.highlightedResults)
+	b.output.AddFailed(msg.failed)
 	b.resultChunks = []resultChunk{{msg.to, len(msg.rawResults)}}
 	b.state = state.Query
 	b.scrollNewResults()
-	*cmds = append(*cmds, b.statusbar.NewStatusMessage("Successfully executed query.", true))
+	*cmds = append(*cmds, b.queryStatus(msg))
+}
+
+// queryStatus says a new query ran, or why it failed on some lines.
+func (b *Bubble) queryStatus(msg queryResultMsg) tea.Cmd {
+	if msg.failed > 0 {
+		return b.statusbar.NewStatusMessage(fmt.Sprintf("Query failed on %d lines, first: %v", msg.failed, msg.lineErr), false)
+	}
+	return b.statusbar.NewStatusMessage("Successfully executed query.", true)
 }
 
 func (b *Bubble) handleWriteToFileMsg(_ writeToFileMsg, cmds *[]tea.Cmd) {
@@ -170,6 +181,8 @@ func (b *Bubble) handleCtrlC(cmds *[]tea.Cmd) {
 		b.cancel()
 		b.cancel = nil
 		b.gen++
+		// The canceled query may have replaced a run for new lines.
+		b.catchUp(cmds)
 	}
 	b.state = state.Query
 }

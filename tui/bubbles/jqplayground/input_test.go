@@ -2,6 +2,7 @@ package jqplayground
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -146,8 +147,8 @@ func TestSkipsLinesThatArentJSON(t *testing.T) {
 	b := newLoading(t)
 	b = update(t, b, inputMsg{data: []byte("starting server\n{\"a\":1}\n")})
 	b = update(t, b, inputMsg{data: []byte("oops\n\n{\"a\":2}\n")})
-	if got := shown(b); got != "{\"a\":1}\n{\"a\":2}\n" || b.skipped != 2 {
-		t.Fatalf("input %q, skipped %d; want the JSON lines only, 2 skipped", got, b.skipped)
+	if got := shown(b); got != "{\"a\":1}\n{\"a\":2}\n" || !strings.Contains(b.inputdata.View(), "(2 skipped)") {
+		t.Fatalf("input %q, panel:\n%s\nwant the JSON lines only, and 2 skipped in the label", got, b.inputdata.View())
 	}
 }
 
@@ -171,5 +172,44 @@ func TestFailedQueryKeepsShownQuery(t *testing.T) {
 	b = update(t, b, queryResultMsg{query: ".[", err: errors.New("bad query"), gen: b.gen})
 	if b.query != ".a" || b.queriedTo != 8 || string(b.results) != "1\n" {
 		t.Fatalf("query %q to %d, results %q; want the shown results and their query kept", b.query, b.queriedTo, b.results)
+	}
+}
+
+func TestLongBannerThenJSONShows(t *testing.T) {
+	b := newLoading(t)
+	b = update(t, b, inputMsg{data: bytes.Repeat([]byte("banner\n"), 30)})
+	b = update(t, b, inputMsg{data: []byte("{\"a\":1}\n")})
+	if got := shown(b); got != "{\"a\":1}\n" {
+		t.Fatalf("input %q; want the first JSON line shown despite a long banner", got)
+	}
+}
+
+func TestPrettyJSONPrefixIsNotNDJSON(t *testing.T) {
+	b := newLoading(t)
+	b = update(t, b, inputMsg{data: []byte("{\n  \"tags\": [\n    \"a\",\n    \"b\"\n")})
+	if b.isJSONLines {
+		t.Fatal("part of a pretty-printed document: want it not taken for NDJSON")
+	}
+}
+
+func TestCtrlCResumesCatchUp(t *testing.T) {
+	b := newLoading(t)
+	b = update(t, b, inputMsg{data: []byte("{\"a\":1}\n{\"a\":2}\n")})
+	b.query, b.queriedTo, b.state = ".a", 8, state.Running
+	var cmds []tea.Cmd
+	b.runQuery(&cmds, ".b", 0)
+	cmds = nil
+	b.handleCtrlC(&cmds)
+	if len(cmds) != 1 || b.cancel == nil {
+		t.Fatalf("got %d commands; want the shown query run on the lines it hasn't covered", len(cmds))
+	}
+}
+
+func TestQueryGoesOnPastFailingLines(t *testing.T) {
+	data := []byte("{\"a\":{\"b\":2}}\n{\"a\":\"str\"}\n{\"a\":{\"b\":3}}\n")
+	results, err := executeQueryOnInput(context.Background(), ".a.b", data, true)
+	var failed *lineErrors
+	if results != "2\n3\n" || !errors.As(err, &failed) || failed.n != 1 {
+		t.Fatalf("results %q, err %v; want results from the good lines and 1 failed line", results, err)
 	}
 }

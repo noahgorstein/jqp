@@ -2,7 +2,7 @@ package jqplayground
 
 import (
 	"bytes"
-	"fmt"
+	"encoding/json"
 	"io"
 	"time"
 
@@ -81,10 +81,9 @@ func collectInput(data []byte, chunks <-chan []byte) inputMsg {
 	}
 }
 
-// handleInput shows input as it arrives. Input whose lines are mostly JSON
-// is treated as NDJSON and shown line by line (for example
-// `tail -f app.log | jqp`), leaving out lines that aren't JSON; anything else
-// is shown once the input ends.
+// handleInput shows input as it arrives. NDJSON is shown line by line (for
+// example `tail -f app.log | jqp`), leaving out lines that aren't JSON;
+// anything else is shown once the input ends.
 func (b *Bubble) handleInput(msg inputMsg, cmds *[]tea.Cmd) {
 	b.inputDone = msg.eof
 	b.inputdata.Loading()
@@ -98,7 +97,6 @@ func (b *Bubble) handleInput(msg inputMsg, cmds *[]tea.Cmd) {
 	}
 	b.followIfLive(msg)
 	b.pending = b.pending[len(ready):]
-	ready = b.keepJSONLines(ready, cmds)
 	if len(ready) == 0 {
 		b.keepReading(cmds)
 		return
@@ -106,25 +104,12 @@ func (b *Bubble) handleInput(msg inputMsg, cmds *[]tea.Cmd) {
 	*cmds = append(*cmds, b.inputdata.Append(ready, b.isJSONLines))
 }
 
-// keepJSONLines returns the lines of NDJSON data that are JSON, and says in
-// the status bar how many lines were left out so far.
-func (b *Bubble) keepJSONLines(data []byte, cmds *[]tea.Cmd) []byte {
-	if !b.isJSONLines {
-		return data
-	}
-	kept, skipped := utils.JSONLines(data)
-	if skipped > 0 {
-		b.skipped += skipped
-		*cmds = append(*cmds, b.statusbar.NewStatusMessage(fmt.Sprintf("Lines skipped because they aren't JSON: %d", b.skipped), false))
-	}
-	return kept
-}
-
 // detectFormat sets isJSONLines from the input so far and reports whether it
 // can be shown yet. Other input than NDJSON is shown at its end if it is one
 // JSON document, and ends the program if not.
 func (b *Bubble) detectFormat(ready []byte, eof bool, cmds *[]tea.Cmd) bool {
-	b.isJSONLines = isJSONLines(ready, eof)
+	b.scan.add(ready[b.scan.scanned:])
+	b.isJSONLines = b.scan.isJSONLines(ready, eof)
 	if b.isJSONLines || (eof && utils.IsValidJSON(ready) == nil) {
 		return true
 	}
@@ -136,15 +121,50 @@ func (b *Bubble) detectFormat(ready []byte, eof bool, cmds *[]tea.Cmd) bool {
 	return false
 }
 
-// isJSONLines reports whether at least half of data's lines are JSON, so a
-// banner or a stray log line doesn't stop a stream from showing. At the end
-// of the input, one JSON document spread over lines is not NDJSON.
-func isJSONLines(data []byte, eof bool) bool {
-	kept, skipped := utils.JSONLines(data)
-	if eof && skipped > 0 && utils.IsValidJSON(data) == nil {
+// formatScan counts the lines of input while its format is undecided,
+// looking at each line once.
+type formatScan struct {
+	// scanned is how many bytes of pending were counted.
+	scanned int
+	// found is set at the first JSON line that isn't indented: lines inside
+	// pretty-printed JSON are. before counts the lines before it, and kept
+	// and skipped the JSON and other lines from it on.
+	found                 bool
+	before, kept, skipped int
+}
+
+func (s *formatScan) add(data []byte) {
+	for line := range bytes.Lines(data) {
+		s.scanned += len(line)
+		if trimmed := bytes.TrimSpace(line); len(trimmed) > 0 {
+			s.count(line, trimmed)
+		}
+	}
+}
+
+func (s *formatScan) count(line, trimmed []byte) {
+	valid := json.Valid(trimmed)
+	s.found = s.found || valid && trimmed[0] == line[0]
+	if !s.found {
+		s.before++
+		return
+	}
+	if valid {
+		s.kept++
+	} else {
+		s.skipped++
+	}
+}
+
+// isJSONLines reports whether the input is NDJSON: from its first JSON line
+// on, at least half its lines are JSON, so a banner or a stray log line
+// doesn't stop a stream from showing. At the end of the input, one JSON
+// document spread over lines is not NDJSON.
+func (s formatScan) isJSONLines(data []byte, eof bool) bool {
+	if eof && s.before+s.kept+s.skipped > 1 && utils.IsValidJSON(data) == nil {
 		return false
 	}
-	return len(kept) > 0 && bytes.Count(kept, []byte("\n")) >= skipped
+	return s.found && s.kept >= s.skipped
 }
 
 // followIfLive makes both panels follow new input the first time NDJSON

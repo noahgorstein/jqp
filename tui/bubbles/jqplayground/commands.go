@@ -2,13 +2,16 @@ package jqplayground
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/alecthomas/chroma/v2"
 	"github.com/atotto/clipboard"
 	"github.com/itchyny/gojq"
 
@@ -29,6 +32,10 @@ type queryResultMsg struct {
 	query              string
 	from, to, gen      int
 	err                error
+	// failed counts NDJSON lines the query failed on, and lineErr is the
+	// first such error; results from the other lines are kept, as jq does.
+	failed  int
+	lineErr error
 }
 
 // resultChunk is results added at once: the input offset they cover up to,
@@ -79,14 +86,42 @@ func processJSONWithQuery(ctx context.Context, results *strings.Builder, query *
 	return nil
 }
 
+// lineErrors reports the NDJSON lines a query failed on.
+type lineErrors struct {
+	n     int
+	first error
+}
+
+func (e *lineErrors) Error() string {
+	return fmt.Sprintf("query failed on %d lines, first: %v", e.n, e.first)
+}
+
+// processJSONLinesWithQuery runs query on each line and, like jq, goes on
+// past lines it fails on, keeping their results from before the error. It
+// returns a *lineErrors if there were any.
 func processJSONLinesWithQuery(ctx context.Context, results *strings.Builder, query *gojq.Query, data []byte) error {
 	const maxBufferSize = 100 * 1024 * 1024 // 100MB max buffer size
 
+	var failed lineErrors
 	processLine := func(line []byte) error {
-		return processJSONWithQuery(ctx, results, query, line)
+		err := processJSONWithQuery(ctx, results, query, line)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err != nil {
+			failed.n++
+			failed.first = cmp.Or(failed.first, err)
+		}
+		return nil
 	}
 
-	return utils.ScanLinesWithDynamicBufferSize(data, maxBufferSize, processLine)
+	if err := utils.ScanLinesWithDynamicBufferSize(data, maxBufferSize, processLine); err != nil {
+		return err
+	}
+	if failed.n > 0 {
+		return &failed
+	}
+	return nil
 }
 
 func executeQueryOnInput(ctx context.Context, queryString string, data []byte, isJSONLines bool) (string, error) {
@@ -100,7 +135,12 @@ func executeQueryOnInput(ctx context.Context, queryString string, data []byte, i
 	if isJSONLines {
 		processor = processJSONLinesWithQuery
 	}
-	if err := processor(ctx, &results, query, data); err != nil {
+	err = processor(ctx, &results, query, data)
+	var failed *lineErrors
+	if errors.As(err, &failed) {
+		return results.String(), err
+	}
+	if err != nil {
 		return "", err
 	}
 	return results.String(), nil
@@ -119,15 +159,26 @@ func (b *Bubble) executeQueryCommand(ctx context.Context, query string, from int
 		if ctx.Err() != nil {
 			return nil
 		}
-		msg.rawResults, msg.err = results, err
-		if err == nil {
-			var highlighted *bytes.Buffer
-			highlighted, msg.err = utils.Prettify([]byte(results), style, true, indent)
-			if highlighted != nil {
-				msg.highlightedResults = highlighted.String()
-			}
-		}
+		msg.setResults(results, err, style, indent)
 		return msg
+	}
+}
+
+// setResults sets the message's results and highlights them. Lines the
+// query failed on are counted, and don't fail the results.
+func (m *queryResultMsg) setResults(results string, err error, style *chroma.Style, indent int) {
+	var failed *lineErrors
+	if errors.As(err, &failed) {
+		m.failed, m.lineErr, err = failed.n, failed.first, nil
+	}
+	m.rawResults, m.err = results, err
+	if err != nil {
+		return
+	}
+	highlighted, err := utils.Prettify([]byte(results), style, true, indent)
+	m.err = err
+	if highlighted != nil {
+		m.highlightedResults = highlighted.String()
 	}
 }
 

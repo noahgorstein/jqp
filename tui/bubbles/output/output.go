@@ -19,8 +19,10 @@ type Bubble struct {
 	chunks   []chunk
 	lines    []string
 	follow   bool
-	height   int
-	width    int
+	// failed counts input lines the query failed on, shown in the label.
+	failed int
+	height int
+	width  int
 }
 
 // chunk is content added at once, and how many lines it takes in the panel.
@@ -70,7 +72,7 @@ func (b *Bubble) Reflow() {
 }
 
 func (b *Bubble) SetContent(content string) {
-	b.chunks, b.lines = nil, nil
+	b.chunks, b.lines, b.failed = nil, nil, 0
 	b.AppendContent(content)
 }
 
@@ -119,10 +121,20 @@ func (b *Bubble) ScrollToTop() {
 	b.follow = false
 }
 
+// AddFailed adds n input lines the query failed on to the count in the
+// label, until the next SetContent.
+func (b *Bubble) AddFailed(n int) {
+	b.failed += n
+}
+
 func (b Bubble) View() string {
 	scrollPercent := fmt.Sprintf("%3.f%%", b.viewport.ScrollPercent()*100)
 
-	info := b.Styles.infoStyle.Render(fmt.Sprintf("%s | %s", lipgloss.NewStyle().Italic(true).Render("output"), scrollPercent))
+	label := "output"
+	if b.failed > 0 {
+		label = fmt.Sprintf("output (%d failed)", b.failed)
+	}
+	info := b.Styles.infoStyle.Render(fmt.Sprintf("%s | %s", lipgloss.NewStyle().Italic(true).Render(label), scrollPercent))
 	footer := lipgloss.PlaceHorizontal(b.viewport.Width(), lipgloss.Right, info)
 	content := lipgloss.JoinVertical(lipgloss.Left, b.viewport.View(), footer)
 

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"image/color"
+	"strings"
 
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
@@ -24,8 +25,10 @@ type Bubble struct {
 	maxLines  int
 	// base is how many bytes of input were dropped from the start, so offsets
 	// into the input stay valid after old lines are dropped.
-	base     int
-	dropped  bool
+	base    int
+	dropped bool
+	// skipped counts NDJSON lines left out because they aren't JSON.
+	skipped  int
 	records  int
 	segments []segment
 	filename string
@@ -95,15 +98,26 @@ func (b *Bubble) SetSize(width, height int) {
 func (b Bubble) View() string {
 	scrollPercent := fmt.Sprintf("%3.f%%", b.viewport.ScrollPercent()*100)
 
-	name := b.filename
-	if b.dropped {
-		name = fmt.Sprintf("%s (last %d lines)", name, b.records)
-	}
-	info := b.styles.infoStyle.Render(fmt.Sprintf("%s | %s", lipgloss.NewStyle().Italic(true).Render(name), scrollPercent))
+	info := b.styles.infoStyle.Render(fmt.Sprintf("%s | %s", lipgloss.NewStyle().Italic(true).Render(b.label()), scrollPercent))
 	footer := lipgloss.PlaceHorizontal(b.viewport.Width(), lipgloss.Right, info)
 	content := lipgloss.JoinVertical(lipgloss.Left, b.viewport.View(), footer)
 
 	return b.styles.containerStyle.Render(content)
+}
+
+// label names the input, and says how many lines were dropped or skipped.
+func (b Bubble) label() string {
+	var notes []string
+	if b.dropped {
+		notes = append(notes, fmt.Sprintf("last %d lines", b.records))
+	}
+	if b.skipped > 0 {
+		notes = append(notes, fmt.Sprintf("%d skipped", b.skipped))
+	}
+	if notes == nil {
+		return b.filename
+	}
+	return fmt.Sprintf("%s (%s)", b.filename, strings.Join(notes, ", "))
 }
 
 // ContentMsg carries highlighted input to add to the panel with AddContent.
@@ -119,12 +133,16 @@ type Part struct {
 }
 
 // Append adds data to the input and returns a command that highlights just
-// that data, off the UI goroutine, as a ContentMsg. NDJSON beyond maxLines
-// is dropped from the start of data first, and the rest is split into parts
+// that data, off the UI goroutine, as a ContentMsg. NDJSON lines that aren't
+// JSON are left out and counted, lines beyond maxLines are dropped from the
+// start of data, and the rest is split into parts
 // of a tenth of maxLines, so dropping old parts keeps at least 90% of it.
 func (b *Bubble) Append(data []byte, isJSONLines bool) tea.Cmd {
 	partLines := 0
 	if isJSONLines {
+		var skipped int
+		data, skipped = utils.JSONLines(data)
+		b.skipped += skipped
 		data = b.capLines(data)
 		partLines = (b.maxLines + 9) / 10
 	}
