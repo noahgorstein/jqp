@@ -1,0 +1,55 @@
+package inputdata
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/noahgorstein/jqp/tui/theme"
+)
+
+// ndjson returns NDJSON lines numbered from to to, inclusive.
+func ndjson(from, to int) string {
+	s := ""
+	for i := from; i <= to; i++ {
+		s += fmt.Sprintf("{\"i\":%d}\n", i)
+	}
+	return s
+}
+
+func add(t *testing.T, b *Bubble, data string) {
+	t.Helper()
+	msg, ok := b.Append([]byte(data), true)().(ContentMsg)
+	if !ok {
+		t.Fatal("Append did not return a ContentMsg")
+	}
+	b.AddContent(msg)
+}
+
+func TestKeepsLastLines(t *testing.T) {
+	b, _ := New("STDIN", theme.Theme{}, 2, 3)
+	add(t, &b, ndjson(1, 5))
+	if got := string(b.GetInputJSON()); got != ndjson(3, 5) {
+		t.Fatalf("one batch over the cap: kept %q, want lines 3-5", got)
+	}
+	add(t, &b, ndjson(6, 7))
+	if got := string(b.GetInputJSON()); got != ndjson(6, 7) || b.Base() != len(ndjson(3, 5)) {
+		t.Fatalf("kept %q from offset %d; want the oldest batch dropped", got, b.Base())
+	}
+	if b.End() != len(ndjson(3, 7)) {
+		t.Fatalf("End = %d, want the offset past everything kept so far", b.End())
+	}
+}
+
+func TestLabelShowsDroppedLines(t *testing.T) {
+	b, _ := New("STDIN", theme.Theme{}, 2, 3)
+	b.SetSize(60, 20)
+	add(t, &b, ndjson(1, 3))
+	if strings.Contains(b.View(), "last") {
+		t.Fatal("nothing dropped yet: want the plain label")
+	}
+	add(t, &b, ndjson(4, 9))
+	if !strings.Contains(b.View(), "(last 3 lines)") {
+		t.Fatalf("lines dropped from one big batch: want the label to say so, got:\n%s", b.View())
+	}
+}

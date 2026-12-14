@@ -25,7 +25,7 @@ func update(t *testing.T, b Bubble, msg tea.Msg) Bubble {
 // newReady returns an 80x24 playground whose input has finished loading.
 func newReady(t *testing.T, mouse bool) Bubble {
 	t.Helper()
-	b, err := New(strings.NewReader(""), "STDIN", "", theme.Theme{}, 0, mouse)
+	b, err := New(strings.NewReader(""), "STDIN", "", theme.Theme{}, 0, 0, mouse)
 	if err != nil {
 		t.Fatal(err)
 	}

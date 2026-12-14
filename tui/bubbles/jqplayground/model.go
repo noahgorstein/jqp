@@ -31,6 +31,7 @@ type Bubble struct {
 	statusbar        statusbar.Bubble
 	fileselector     fileselector.Bubble
 	results          []byte
+	resultChunks     []resultChunk
 	cancel           func()
 	theme            theme.Theme
 	indent           int
@@ -47,7 +48,9 @@ type Bubble struct {
 	queriedTo        int
 }
 
-func New(input io.Reader, filename string, query string, jqtheme theme.Theme, indent int, mouse bool) (Bubble, error) {
+// New returns a playground that reads input in the background. maxLines caps
+// how many NDJSON lines are kept, dropping the oldest; 0 keeps them all.
+func New(input io.Reader, filename string, query string, jqtheme theme.Theme, indent, maxLines int, mouse bool) (Bubble, error) {
 	workingDirectory, err := os.Getwd()
 	if err != nil {
 		return Bubble{}, err
@@ -59,7 +62,7 @@ func New(input io.Reader, filename string, query string, jqtheme theme.Theme, in
 
 	fs.SetInput(workingDirectory)
 
-	inputData, err := inputdata.New(filename, jqtheme, indent)
+	inputData, err := inputdata.New(filename, jqtheme, indent, maxLines)
 	if err != nil {
 		return Bubble{}, err
 	}

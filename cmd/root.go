@@ -86,7 +86,13 @@ You can provide the input JSON or NDJSON either through a file or via standard i
 			input, name = file, filepath.Base(flags.filepath)
 		}
 
-		bubble, err := jqplayground.New(input, name, query, jqtheme, indent, mouse)
+		// maxLines bounds memory for long NDJSON streams by keeping only the
+		// newest lines. The flag takes precedence over the config file.
+		if !cmd.Flags().Changed(flagsName.maxLines) && viper.IsSet(configKeysName.maxLines) {
+			flags.maxLines = viper.GetInt(configKeysName.maxLines)
+		}
+
+		bubble, err := jqplayground.New(input, name, query, jqtheme, indent, flags.maxLines, mouse)
 		if err != nil {
 			return err
 		}
@@ -136,11 +142,13 @@ func initConfig() {
 
 var flags struct {
 	filepath, theme string
+	maxLines        int
 }
 
 var flagsName = struct {
-	file, fileShort, theme, themeShort string
+	file, fileShort, theme, themeShort, maxLines string
 }{
+	maxLines:   "max-lines",
 	file:       "file",
 	fileShort:  "f",
 	theme:      "theme",
@@ -153,7 +161,9 @@ var configKeysName = struct {
 	styleOverrides string
 	indent         string
 	mouse          string
+	maxLines       string
 }{
+	maxLines:       "maxLines",
 	themeName:      "theme.name",
 	themeOverrides: "theme.chromaStyleOverrides",
 	styleOverrides: "theme.styleOverrides",
@@ -179,6 +189,11 @@ func Execute() error {
 		flagsName.theme,
 		flagsName.themeShort,
 		"", "jqp theme")
+
+	rootCmd.Flags().IntVar(
+		&flags.maxLines,
+		flagsName.maxLines,
+		100_000, "keep at most this many NDJSON lines, dropping the oldest (0 keeps all)")
 
 	return rootCmd.Execute()
 }

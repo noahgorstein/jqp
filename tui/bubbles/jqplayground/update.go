@@ -86,14 +86,17 @@ func (b *Bubble) handleQueryResultMsg(msg queryResultMsg, cmds *[]tea.Cmd) {
 		b.handleErrorMsg(errorMsg{error: msg.err}, cmds)
 		return
 	}
+	defer b.dropOldResults()
 	// Results for new lines are added without moving focus or scrolling.
 	if msg.from > 0 {
 		b.results = append(b.results, msg.rawResults...)
 		b.output.AppendContent(msg.highlightedResults)
+		b.resultChunks = append(b.resultChunks, resultChunk{msg.to, len(msg.rawResults)})
 		return
 	}
 	b.results = []byte(msg.rawResults)
 	b.output.SetContent(msg.highlightedResults)
+	b.resultChunks = []resultChunk{{msg.to, len(msg.rawResults)}}
 	b.state = state.Query
 	b.scrollNewResults()
 	*cmds = append(*cmds, b.statusbar.NewStatusMessage("Successfully executed query.", true))
@@ -126,7 +129,7 @@ func (b *Bubble) handleWindowSizeMsg(msg tea.WindowSizeMsg) {
 	b.height = msg.Height
 	b.resizeBubbles()
 	// Re-render the output content to reflow text for the new window dimensions
-	b.output.SetContent(b.output.GetContent())
+	b.output.Reflow()
 }
 
 func (b *Bubble) handleKeyMsg(msg tea.KeyPressMsg, cmds *[]tea.Cmd) {
@@ -248,8 +251,17 @@ func (b *Bubble) executeQuery(cmds *[]tea.Cmd) {
 
 // catchUp runs the last query on NDJSON lines read since its results were
 // made. While a query runs it waits: that query's result calls it again.
+// dropOldResults drops results whose input lines were all dropped.
+func (b *Bubble) dropOldResults() {
+	for len(b.resultChunks) > 0 && b.resultChunks[0].to <= b.inputdata.Base() {
+		b.results = b.results[b.resultChunks[0].raw:]
+		b.resultChunks = b.resultChunks[1:]
+		b.output.DropFirst()
+	}
+}
+
 func (b *Bubble) catchUp(cmds *[]tea.Cmd) {
-	if b.cancel == nil && b.lastQuery != "" && b.isJSONLines && b.queriedTo < len(b.inputdata.GetInputJSON()) {
+	if b.cancel == nil && b.lastQuery != "" && b.isJSONLines && b.queriedTo < b.inputdata.End() {
 		b.runQuery(cmds, b.queriedTo)
 	}
 }
@@ -295,7 +307,7 @@ func (b *Bubble) handleCtrlT() {
 	b.help.SetInputPanelVisibility(b.showInputPanel)
 	b.resizeBubbles()
 	// Re-render the output content to reflow text for the new panel width
-	b.output.SetContent(b.output.GetContent())
+	b.output.Reflow()
 }
 
 func (b *Bubble) updateState(prevState state.State, cmds *[]tea.Cmd) {

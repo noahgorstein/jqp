@@ -14,7 +14,7 @@ import (
 
 func newLoading(t *testing.T) Bubble {
 	t.Helper()
-	b, err := New(strings.NewReader(""), "STDIN", "", theme.Theme{}, 0, true)
+	b, err := New(strings.NewReader(""), "STDIN", "", theme.Theme{}, 0, 0, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,5 +116,22 @@ func TestLiveStreamFollows(t *testing.T) {
 	b = update(t, b, inputdata.ContentMsg{Content: bytes.NewBuffer(lines(1))})
 	if !b.live || !strings.Contains(b.inputdata.View(), "100%") {
 		t.Fatal("input after a pause: want the input panel following at the bottom")
+	}
+}
+
+func TestResultsDroppedWithTheirInput(t *testing.T) {
+	b, err := New(strings.NewReader(""), "STDIN", "", theme.Theme{}, 0, 2, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b = update(t, b, tea.WindowSizeMsg{Width: 80, Height: 24})
+	batch := lines(2)
+	for i, want := range []string{"r1\n", "r2\n"} {
+		b = update(t, b, inputMsg{data: batch})
+		b = update(t, b, inputdata.ContentMsg{Content: bytes.NewBuffer(batch), Bytes: len(batch), Records: 2})
+		b = update(t, b, queryResultMsg{rawResults: want, from: i * len(batch), to: (i + 1) * len(batch)})
+		if string(b.results) != want {
+			t.Fatalf("batch %d: results %q, want %q, with results for dropped input gone", i+1, b.results, want)
+		}
 	}
 }

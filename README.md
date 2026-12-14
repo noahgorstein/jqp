@@ -59,6 +59,7 @@ Flags:
       --config string   path to config file (default is $HOME/.jqp.yaml)
   -f, --file string     path to the input JSON file
   -h, --help            help for jqp
+      --max-lines int   keep at most this many NDJSON lines, dropping the oldest (0 keeps all) (default 100000)
   -t, --theme string    jqp theme
   -v, --version         version for jqp
 ```
@@ -71,6 +72,18 @@ Flags:
 
 > [!NOTE]
 > Valid JSON or NDJSON [(newline-delimited JSON)](https://jsonlines.org/) can be provided as input to `jqp`.
+
+### Streaming input
+
+Newline-delimited JSON (NDJSON) on STDIN is shown as it arrives, so you can explore a live log:
+
+```
+➜ tail -f app.log | jqp 'select(.level == "error")'
+```
+
+New lines are added to the input panel, and the current query runs on them as they arrive. While input keeps arriving, both panels follow the newest lines; scroll up to stay where you are, and press `G` to follow again.
+
+To keep memory bounded, `jqp` keeps the newest 100,000 NDJSON lines, from a stream or a file, and drops older ones along with their results. The input panel shows how many lines it is keeping once it starts dropping them. Change the limit with `--max-lines` or the `maxLines` [configuration option](#configuration), or set it to `0` to keep every line.
 
 ## Keybindings
 
@@ -128,6 +141,7 @@ theme:
     kc: "#009900 underline" # keys use the chroma short names
 indent: 2 # number of spaces used to indent JSON (defaults to 4)
 mouse: false # turn off mouse support (defaults to true)
+maxLines: 50000 # newest NDJSON lines kept, from a stream or a file (defaults to 100000; 0 keeps all)
 ```
 
 ## Indentation

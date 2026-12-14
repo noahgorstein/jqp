@@ -16,11 +16,17 @@ type Bubble struct {
 	Ready    bool
 	Styles   Styles
 	viewport viewport.Model
-	content  []byte
+	chunks   []chunk
 	lines    []string
 	follow   bool
 	height   int
 	width    int
+}
+
+// chunk is content added at once, and how many lines it takes in the panel.
+type chunk struct {
+	content string
+	lines   int
 }
 
 func New(jqtheme theme.Theme) Bubble {
@@ -52,23 +58,50 @@ func (b *Bubble) SetSize(width, height int) {
 	b.viewport.SetHeight(height - b.Styles.containerStyle.GetVerticalFrameSize() - 3)
 }
 
-func (b *Bubble) GetContent() string {
-	return string(b.content)
+// Reflow wraps the content again, for a new panel width.
+func (b *Bubble) Reflow() {
+	b.lines = nil
+	for i, c := range b.chunks {
+		before := len(b.lines)
+		b.lines = utils.AppendWrapped(b.lines, c.content, b.viewport.Width()-1)
+		b.chunks[i].lines = len(b.lines) - before
+	}
+	b.show(0)
 }
 
 func (b *Bubble) SetContent(content string) {
-	b.content, b.lines = nil, nil
+	b.chunks, b.lines = nil, nil
 	b.AppendContent(content)
 }
 
 // AppendContent adds content after what the panel shows, wrapping only the
 // new content.
 func (b *Bubble) AppendContent(content string) {
-	b.content = append(b.content, content...)
+	before := len(b.lines)
 	if content != "" || b.lines == nil {
 		b.lines = utils.AppendWrapped(b.lines, content, b.viewport.Width()-1)
 	}
+	b.chunks = append(b.chunks, chunk{content, len(b.lines) - before})
+	b.show(0)
+}
+
+// DropFirst drops the content added first, by SetContent or AppendContent.
+// The view stays on the same lines unless they are dropped.
+func (b *Bubble) DropFirst() {
+	if len(b.chunks) == 0 {
+		return
+	}
+	dropped := b.chunks[0].lines
+	b.chunks, b.lines = b.chunks[1:], b.lines[dropped:]
+	b.show(dropped)
+}
+
+// show gives the viewport the current lines, keeping the view on the same
+// lines after dropped lines above them are removed.
+func (b *Bubble) show(dropped int) {
+	offset := b.viewport.YOffset() - dropped
 	b.viewport.SetContentLines(b.lines)
+	b.viewport.SetYOffset(offset)
 	if b.follow {
 		b.viewport.GotoBottom()
 	}

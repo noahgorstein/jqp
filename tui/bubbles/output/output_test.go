@@ -37,3 +37,16 @@ func TestFollowOnlyAfterGoToBottom(t *testing.T) {
 		t.Fatal("after scrolling up, new content should leave the view alone")
 	}
 }
+
+func TestDropFirstThenReflow(t *testing.T) {
+	b := New(theme.Theme{})
+	b.SetSize(40, 10)
+	b.SetContent("first\n")
+	b.AppendContent("second\n")
+	b.DropFirst()
+	b.SetSize(30, 10)
+	b.Reflow()
+	if v := b.View(); strings.Contains(v, "first") || !strings.Contains(v, "second") {
+		t.Fatalf("after dropping the first content and reflowing, view:\n%s", v)
+	}
+}

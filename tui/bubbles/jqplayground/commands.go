@@ -20,12 +20,19 @@ type errorMsg struct {
 }
 
 // queryResultMsg carries the results of the last query on the input bytes
-// from:to. Results from a later offset than 0 are for newly read NDJSON lines.
+// from:to, counted from the start of all input read. Results from a later
+// offset than 0 are for newly read NDJSON lines.
 type queryResultMsg struct {
 	rawResults         string
 	highlightedResults string
 	from, to           int
 	err                error
+}
+
+// resultChunk is results added at once: the input offset they cover up to,
+// and their length in results.
+type resultChunk struct {
+	to, raw int
 }
 
 type writeToFileMsg struct{}
@@ -102,9 +109,9 @@ func executeQueryOnInput(ctx context.Context, queryString string, data []byte, i
 func (b *Bubble) executeQueryCommand(ctx context.Context, from int) tea.Cmd {
 	query, isJSONLines := b.lastQuery, b.isJSONLines
 	style, indent := b.theme.ChromaStyle, b.indent
-	data := b.inputdata.GetInputJSON()
-	msg := queryResultMsg{from: from, to: len(data)}
-	data = data[from:]
+	data, base := b.inputdata.GetInputJSON(), b.inputdata.Base()
+	msg := queryResultMsg{from: from, to: base + len(data)}
+	data = data[max(from-base, 0):]
 	return func() tea.Msg {
 		results, err := executeQueryOnInput(ctx, query, data, isJSONLines)
 		if ctx.Err() != nil {
