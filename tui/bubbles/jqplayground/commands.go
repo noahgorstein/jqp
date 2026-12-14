@@ -27,15 +27,23 @@ type errorMsg struct {
 // 0 are for newly read NDJSON lines. gen numbers the run, so results of a run
 // that was canceled or replaced are ignored.
 type queryResultMsg struct {
-	rawResults         string
-	highlightedResults string
-	query              string
-	from, to, gen      int
-	err                error
+	// parts are the results, split where parts of the input end, so they
+	// can be dropped with their input.
+	parts         []resultPart
+	query         string
+	from, to, gen int
+	err           error
 	// failed counts NDJSON lines the query failed on, and lineErr is the
 	// first such error; results from the other lines are kept, as jq does.
 	failed  int
 	lineErr error
+}
+
+// resultPart is the results for the input up to offset to, raw and
+// highlighted.
+type resultPart struct {
+	to               int
+	raw, highlighted string
 }
 
 // resultChunk is results added at once: the input offset they cover up to,
@@ -146,40 +154,65 @@ func executeQueryOnInput(ctx context.Context, queryString string, data []byte, i
 	return results.String(), nil
 }
 
-// executeQueryCommand runs query on the input from byte offset from on. A
-// query that is canceled, by ctrl+c or a newer query, returns no message.
+// executeQueryCommand runs query on the input from byte offset from on,
+// each part of the input on its own. A query that is canceled, by ctrl+c or
+// a newer query, returns no message.
 func (b *Bubble) executeQueryCommand(ctx context.Context, query string, from int) tea.Cmd {
 	isJSONLines := b.isJSONLines
 	style, indent := b.theme.ChromaStyle, b.indent
 	data, base := b.inputdata.GetInputJSON(), b.inputdata.Base()
 	msg := queryResultMsg{query: query, from: from, to: base + len(data), gen: b.gen}
-	data = data[max(from-base, 0):]
+	pieces := splitInput(data, base, max(from, base), b.inputdata.PartEnds())
 	return func() tea.Msg {
-		results, err := executeQueryOnInput(ctx, query, data, isJSONLines)
-		if ctx.Err() != nil {
-			return nil
+		for _, p := range pieces {
+			results, err := executeQueryOnInput(ctx, query, p.data, isJSONLines)
+			if ctx.Err() != nil {
+				return nil
+			}
+			msg.addResults(p.to, results, err, style, indent)
 		}
-		msg.setResults(results, err, style, indent)
 		return msg
 	}
 }
 
-// setResults sets the message's results and highlights them. Lines the
-// query failed on are counted, and don't fail the results.
-func (m *queryResultMsg) setResults(results string, err error, style *chroma.Style, indent int) {
+// inputPiece is input to query, ending at offset to.
+type inputPiece struct {
+	data []byte
+	to   int
+}
+
+// splitInput splits data, which starts at offset base, into pieces from
+// offset from on that end at ends, and at the end of data.
+func splitInput(data []byte, base, from int, ends []int) []inputPiece {
+	var pieces []inputPiece
+	for _, end := range ends {
+		if end > from && end < base+len(data) {
+			pieces = append(pieces, inputPiece{data[from-base : end-base], end})
+			from = end
+		}
+	}
+	return append(pieces, inputPiece{data[from-base:], base + len(data)})
+}
+
+// addResults adds the results for the input up to offset to, highlighted,
+// unless an earlier part failed the query. Lines the query failed on are
+// counted, and don't fail it.
+func (m *queryResultMsg) addResults(to int, results string, err error, style *chroma.Style, indent int) {
 	var failed *lineErrors
 	if errors.As(err, &failed) {
-		m.failed, m.lineErr, err = failed.n, failed.first, nil
+		m.failed += failed.n
+		m.lineErr, err = cmp.Or(m.lineErr, failed.first), nil
 	}
-	m.rawResults, m.err = results, err
-	if err != nil {
+	if m.err != nil || err != nil {
+		m.err = cmp.Or(m.err, err)
 		return
 	}
 	highlighted, err := utils.Prettify([]byte(results), style, true, indent)
-	m.err = err
-	if highlighted != nil {
-		m.highlightedResults = highlighted.String()
+	if err != nil {
+		m.err = err
+		return
 	}
+	m.parts = append(m.parts, resultPart{to, results, highlighted.String()})
 }
 
 func (b Bubble) saveOutput() tea.Cmd {

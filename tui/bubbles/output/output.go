@@ -77,8 +77,13 @@ func (b *Bubble) Reflow() {
 	b.show(0)
 }
 
-func (b *Bubble) SetContent(content string) {
+// Clear removes all content and the count of failed lines.
+func (b *Bubble) Clear() {
 	b.chunks, b.lines, b.failed = nil, nil, 0
+}
+
+func (b *Bubble) SetContent(content string) {
+	b.Clear()
 	b.AppendContent(content)
 }
 

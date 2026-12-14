@@ -284,6 +284,21 @@ func (b *Bubble) show(dropped int) {
 	}
 }
 
+// PartEnds returns the offset each part of the kept input ends at, while old
+// parts are being dropped, so results can be dropped along with their
+// part. Without a cap it returns nil.
+func (b Bubble) PartEnds() []int {
+	if b.maxLines == 0 {
+		return nil
+	}
+	ends, end := make([]int, 0, len(b.segments)), b.base
+	for _, s := range b.segments {
+		end += s.bytes
+		ends = append(ends, end)
+	}
+	return ends
+}
+
 // trim drops the oldest parts of input while more than maxLines NDJSON
 // lines are kept, and returns how many panel lines it dropped.
 func (b *Bubble) trim() int {

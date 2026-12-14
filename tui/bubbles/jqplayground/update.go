@@ -99,19 +99,26 @@ func (b *Bubble) handleQueryResultMsg(msg queryResultMsg, cmds *[]tea.Cmd) {
 	defer b.dropOldResults()
 	// Results for new lines are added without moving focus or scrolling.
 	if msg.from > 0 {
-		b.results = append(b.results, msg.rawResults...)
-		b.output.AppendContent(msg.highlightedResults)
+		b.addResults(msg.parts)
 		b.output.AddFailed(msg.failed)
-		b.resultChunks = append(b.resultChunks, resultChunk{msg.to, len(msg.rawResults)})
 		return
 	}
-	b.results = []byte(msg.rawResults)
-	b.output.SetContent(msg.highlightedResults)
+	b.results, b.resultChunks = nil, nil
+	b.output.Clear()
+	b.addResults(msg.parts)
 	b.output.AddFailed(msg.failed)
-	b.resultChunks = []resultChunk{{msg.to, len(msg.rawResults)}}
 	b.state = state.Query
 	b.scrollNewResults()
 	*cmds = append(*cmds, b.queryStatus(msg))
+}
+
+// addResults adds results after the ones shown, one output chunk per part.
+func (b *Bubble) addResults(parts []resultPart) {
+	for _, p := range parts {
+		b.results = append(b.results, p.raw...)
+		b.output.AppendContent(p.highlighted)
+		b.resultChunks = append(b.resultChunks, resultChunk{p.to, len(p.raw)})
+	}
 }
 
 // queryStatus says a new query ran, or why it failed on some lines.
