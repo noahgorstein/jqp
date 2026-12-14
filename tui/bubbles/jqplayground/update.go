@@ -95,7 +95,7 @@ func (b *Bubble) handleQueryResultMsg(msg queryResultMsg, cmds *[]tea.Cmd) {
 	b.results = []byte(msg.rawResults)
 	b.output.SetContent(msg.highlightedResults)
 	b.state = state.Query
-	b.output.ScrollToTop()
+	b.scrollNewResults()
 	*cmds = append(*cmds, b.statusbar.NewStatusMessage("Successfully executed query.", true))
 }
 
@@ -227,6 +227,16 @@ func (b *Bubble) handleEsc() {
 	if b.state == state.Save {
 		b.state = state.Query
 	}
+}
+
+// scrollNewResults shows the end of a new query's results while input is
+// still streaming, and the start otherwise.
+func (b *Bubble) scrollNewResults() {
+	if b.live && !b.inputDone {
+		b.output.Follow()
+		return
+	}
+	b.output.ScrollToTop()
 }
 
 func (b *Bubble) executeQuery(cmds *[]tea.Cmd) {

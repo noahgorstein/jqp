@@ -93,6 +93,13 @@ func (b *Bubble) Append(data []byte, isJSONLines bool) tea.Cmd {
 	}
 }
 
+// Follow jumps to the bottom and keeps following new input until the user
+// scrolls up.
+func (b *Bubble) Follow() {
+	b.viewport.GotoBottom()
+	b.follow = true
+}
+
 // Loading shows "Loading..." until the first content is added.
 func (b *Bubble) Loading() {
 	if b.lines == nil {

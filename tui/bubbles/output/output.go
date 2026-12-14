@@ -74,6 +74,13 @@ func (b *Bubble) AppendContent(content string) {
 	}
 }
 
+// Follow jumps to the bottom and keeps following new content until the
+// user scrolls up.
+func (b *Bubble) Follow() {
+	b.viewport.GotoBottom()
+	b.follow = true
+}
+
 func (b *Bubble) ScrollToTop() {
 	b.viewport.GotoTop()
 	b.follow = false

@@ -42,6 +42,7 @@ type Bubble struct {
 	chunks           chan []byte
 	pending          []byte
 	inputDone        bool
+	live             bool
 	lastQuery        string
 	queriedTo        int
 }

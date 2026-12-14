@@ -1,11 +1,13 @@
 package jqplayground
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/noahgorstein/jqp/tui/bubbles/inputdata"
 	"github.com/noahgorstein/jqp/tui/bubbles/state"
 	"github.com/noahgorstein/jqp/tui/theme"
 )
@@ -95,5 +97,24 @@ func TestCatchUpQueriesOnlyNewLines(t *testing.T) {
 	got.highlightedResults = ""
 	if want := (queryResultMsg{rawResults: "2\n", from: 8, to: 16}); got != want {
 		t.Fatalf("got %+v, want %+v: results for the new line only", got, want)
+	}
+}
+
+// lines returns n NDJSON lines.
+func lines(n int) []byte {
+	return bytes.Repeat([]byte("{\"a\":1}\n"), n)
+}
+
+func TestLiveStreamFollows(t *testing.T) {
+	b := newLoading(t)
+	b = update(t, b, inputMsg{data: lines(100)})
+	b = update(t, b, inputdata.ContentMsg{Content: bytes.NewBuffer(lines(100))})
+	if b.live || strings.Contains(b.inputdata.View(), "100%") {
+		t.Fatal("input that arrived without a pause: want it shown from the top")
+	}
+	b = update(t, b, inputMsg{data: lines(1), idle: true})
+	b = update(t, b, inputdata.ContentMsg{Content: bytes.NewBuffer(lines(1))})
+	if !b.live || !strings.Contains(b.inputdata.View(), "100%") {
+		t.Fatal("input after a pause: want the input panel following at the bottom")
 	}
 }

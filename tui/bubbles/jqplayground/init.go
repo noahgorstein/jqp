@@ -20,7 +20,12 @@ const inputBatchDelay = 200 * time.Millisecond
 type inputMsg struct {
 	data []byte
 	eof  bool
+	// idle is set when jqp waited at least liveAfter for this input, which a
+	// file never makes it do, but a live stream such as `tail -f` does.
+	idle bool
 }
+
+const liveAfter = 50 * time.Millisecond
 
 func (b Bubble) Init() tea.Cmd {
 	go readInput(b.input, b.chunks)
@@ -47,11 +52,14 @@ func readInput(r io.Reader, chunks chan<- []byte) {
 // waitForInput waits for input, then collects more for inputBatchDelay.
 func waitForInput(chunks <-chan []byte) tea.Cmd {
 	return func() tea.Msg {
+		start := time.Now()
 		data, ok := <-chunks
 		if !ok {
 			return inputMsg{eof: true}
 		}
-		return collectInput(data, chunks)
+		msg := collectInput(data, chunks)
+		msg.idle = time.Since(start) >= liveAfter
+		return msg
 	}
 }
 
@@ -86,6 +94,7 @@ func (b *Bubble) handleInput(msg inputMsg, cmds *[]tea.Cmd) {
 	if !b.isJSONLines && !b.detectFormat(ready, msg.eof, cmds) {
 		return
 	}
+	b.followIfLive(msg)
 	if len(ready) == 0 {
 		b.keepReading(cmds)
 		return
@@ -111,6 +120,17 @@ func (b *Bubble) detectFormat(ready []byte, eof bool, cmds *[]tea.Cmd) bool {
 	}
 	b.isJSONLines = isJSONLines
 	return true
+}
+
+// followIfLive makes both panels follow new input the first time NDJSON
+// arrives after a pause, as in `tail -f app.log | jqp`. Scrolling up stops it.
+func (b *Bubble) followIfLive(msg inputMsg) {
+	if b.live || !msg.idle || msg.eof || !b.isJSONLines {
+		return
+	}
+	b.live = true
+	b.inputdata.Follow()
+	b.output.Follow()
 }
 
 func (b *Bubble) keepReading(cmds *[]tea.Cmd) {
