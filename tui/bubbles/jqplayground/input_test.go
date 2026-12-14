@@ -249,6 +249,26 @@ func TestMostlyTextWithJSONShows(t *testing.T) {
 	}
 }
 
+func TestFirstLineJSONThenTextIsLetGo(t *testing.T) {
+	b := newLoading(t)
+	b = update(t, b, inputMsg{data: []byte(`{"event":"start"}` + "\nplain text\nplain text\n")})
+	b = update(t, b, inputMsg{data: []byte(strings.Repeat("plain text\n", 2*noJSONAfter))})
+	if !b.isJSONLines || len(b.pending) != 0 {
+		t.Fatalf("NDJSON %v, %d bytes held; want a JSON first line not to hold the text after it", b.isJSONLines, len(b.pending))
+	}
+}
+
+func TestSkippedTextCountsTowardWaiting(t *testing.T) {
+	text := strings.Repeat("banner\n", noJSONAfter)
+	mixed := strings.Repeat("one\ntwo\n{\"a\":1}\n", 200)
+	one := update(t, newLoading(t), inputMsg{data: []byte(text + mixed), eof: true})
+	two := update(t, newLoading(t), inputMsg{data: []byte(text)})
+	two = update(t, two, inputMsg{data: []byte(mixed), eof: true})
+	if !one.isJSONLines || !two.isJSONLines {
+		t.Fatalf("NDJSON in one read %v, in two reads %v; want the same input shown either way", one.isJSONLines, two.isJSONLines)
+	}
+}
+
 func TestLongPrettyJSONWaits(t *testing.T) {
 	b := newLoading(t)
 	b = update(t, b, inputMsg{data: append([]byte("{\n"), bytes.Repeat([]byte("  \"a\": 1,\n"), 2*noJSONAfter)...)})
@@ -261,6 +281,7 @@ func TestStartsDocument(t *testing.T) {
 	for line, want := range map[string]bool{
 		"{": true, "[{": true, `{"a": 1,`: true, "[": true,
 		"[pod/web-1/app] text": false, "[2026-12-14 12:00:01] app.INFO: x": false, "starting server": false,
+		"12345": false, `{"event":"start"}`: false,
 	} {
 		if got := startsDocument([]byte(line)); got != want {
 			t.Errorf("startsDocument(%q) = %v, want %v", line, got, want)

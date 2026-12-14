@@ -131,7 +131,7 @@ func (b *Bubble) skipText(ready []byte) {
 	}
 	b.inputdata.Skip(b.scan.before)
 	b.pending = bytes.Clone(b.pending[len(ready):])
-	b.scan = formatScan{started: true}
+	b.scan = formatScan{started: true, dropped: b.scan.dropped + b.scan.before}
 }
 
 // noJSONAfter is how many lines of input are held while no JSON arrives.
@@ -150,6 +150,8 @@ type formatScan struct {
 	// started is set at the first non-blank line, and document if that
 	// line could start a JSON document spread over lines.
 	started, document bool
+	// dropped counts the lines skipText let go of.
+	dropped int
 }
 
 func (s *formatScan) add(data []byte) {
@@ -197,7 +199,7 @@ func (s formatScan) lines() int { return s.before + s.kept + s.skipped }
 
 // waited reports whether noJSONAfter lines arrived that can't be the start
 // of a JSON document.
-func (s formatScan) waited() bool { return s.lines() >= noJSONAfter && !s.document }
+func (s formatScan) waited() bool { return s.dropped+s.lines() >= noJSONAfter && !s.document }
 
 // noJSON reports whether noJSONAfter lines of input have no JSON, and can't
 // be the start of a JSON document.
@@ -206,8 +208,11 @@ func (s formatScan) noJSON() bool {
 }
 
 // startsDocument reports whether line could be the first line of a JSON
-// document: it is the start of valid JSON, cut off.
+// document: it is the start of valid JSON, cut off, and not a whole value.
 func startsDocument(line []byte) bool {
+	if json.Valid(line) {
+		return false
+	}
 	d := json.NewDecoder(bytes.NewReader(line))
 	for {
 		_, err := d.Token()
