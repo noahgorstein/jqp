@@ -94,7 +94,7 @@ func collectInput(data []byte, chunks <-chan []byte) inputMsg {
 func (b *Bubble) handleInput(msg inputMsg, cmds *[]tea.Cmd) {
 	b.inputDone = msg.eof
 	b.inputdata.Loading()
-	b.pending = append(b.pending, msg.data...)
+	b.pending = append(b.pending, b.skipLongLine(msg.data)...)
 	ready := b.pending
 	if !msg.eof {
 		ready = ready[:bytes.LastIndexByte(ready, '\n')+1]
@@ -104,6 +104,7 @@ func (b *Bubble) handleInput(msg inputMsg, cmds *[]tea.Cmd) {
 	}
 	b.followIfLive(msg)
 	b.pending = b.pending[len(ready):]
+	b.dropLongLine()
 	if len(ready) == 0 {
 		b.keepReading(cmds)
 		return
@@ -132,12 +133,40 @@ func (b *Bubble) detectFormat(ready []byte, eof bool, cmds *[]tea.Cmd) bool {
 // skipText lets go of input with no JSON that can't start a JSON document,
 // counting its lines as skipped, so waiting for JSON doesn't fill memory.
 func (b *Bubble) skipText(ready []byte) {
+	b.scan.recheckDocument(ready)
 	if !b.scan.noJSON() {
 		return
 	}
 	b.inputdata.Skip(b.scan.before)
 	b.pending = bytes.Clone(b.pending[len(ready):])
 	b.scan = formatScan{started: true, dropped: b.scan.dropped + b.scan.before}
+}
+
+// maxLineBytes is the longest NDJSON line kept. A longer one is skipped as
+// it arrives, so input that never ends a line doesn't fill memory.
+const maxLineBytes = 64 << 20
+
+// skipLongLine returns data without the rest of a line being skipped.
+func (b *Bubble) skipLongLine(data []byte) []byte {
+	if !b.inLongLine {
+		return data
+	}
+	i := bytes.IndexByte(data, '\n')
+	if i < 0 {
+		return nil
+	}
+	b.inLongLine = false
+	return data[i+1:]
+}
+
+// dropLongLine lets go of an unfinished NDJSON line longer than
+// maxLineBytes, counting it as skipped, and skips the rest of it.
+func (b *Bubble) dropLongLine() {
+	if len(b.pending) <= maxLineBytes {
+		return
+	}
+	b.pending, b.inLongLine = nil, true
+	b.inputdata.Skip(1)
 }
 
 // noJSONAfter is how many lines of input are held while no JSON arrives.
@@ -158,6 +187,8 @@ type formatScan struct {
 	started, document bool
 	// dropped counts the lines skipText let go of.
 	dropped int
+	// rechecked is set once recheckDocument has run.
+	rechecked bool
 }
 
 func (s *formatScan) add(data []byte) {
@@ -216,16 +247,41 @@ func (s formatScan) noJSON() bool {
 // startsDocument reports whether line could be the first line of a JSON
 // document: it is the start of valid JSON, cut off, and not a whole value.
 func startsDocument(line []byte) bool {
-	if json.Valid(line) {
-		return false
-	}
-	d := json.NewDecoder(bytes.NewReader(line))
+	return !json.Valid(line) && validPrefix(line)
+}
+
+// validPrefix reports whether data is the start of JSON: it has no syntax
+// error, though it may be cut off.
+func validPrefix(data []byte) bool {
+	d := json.NewDecoder(bytes.NewReader(data))
 	for {
 		_, err := d.Token()
 		if err != nil {
 			return errors.Is(err, io.EOF)
 		}
 	}
+}
+
+// recheckDocument clears document once noJSONAfter lines arrived that
+// aren't the start of JSON after all, such as `{` followed by text, so the
+// text is let go of like other text. Only those lines are read, once.
+func (s *formatScan) recheckDocument(data []byte) {
+	if !s.document || s.rechecked || s.lines() < noJSONAfter {
+		return
+	}
+	s.rechecked = true
+	s.document = validPrefix(firstLines(data, noJSONAfter))
+}
+
+// firstLines returns the first n lines of data.
+func firstLines(data []byte, n int) []byte {
+	end := 0
+	for line := range bytes.Lines(data) {
+		if end, n = end+len(line), n-1; n == 0 {
+			break
+		}
+	}
+	return data[:end]
 }
 
 // followIfLive makes both panels follow new input the first time NDJSON
