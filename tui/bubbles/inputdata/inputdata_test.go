@@ -65,3 +65,19 @@ func TestSmallBatchAfterBigOneKeepsMostLines(t *testing.T) {
 		t.Fatal("want the newest lines kept")
 	}
 }
+
+func TestReflowWrapsForNewWidth(t *testing.T) {
+	b, _ := New("STDIN", theme.Theme{}, 2, 0)
+	b.SetSize(40, 20)
+	b.Reflow()
+	if !strings.Contains(b.View(), "Waiting for input...") {
+		t.Fatal("reflow before any input: want the placeholder kept")
+	}
+	add(t, &b, `{"msg":"`+strings.Repeat("word ", 30)+`"}`+"\n")
+	narrow := len(b.lines)
+	b.SetSize(200, 20)
+	b.Reflow()
+	if len(b.lines) >= narrow || b.segments[0].lines != len(b.lines) {
+		t.Fatalf("got %d lines (segment says %d), want fewer than %d at a wider width", len(b.lines), b.segments[0].lines, narrow)
+	}
+}

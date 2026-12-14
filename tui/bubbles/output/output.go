@@ -21,8 +21,10 @@ type Bubble struct {
 	follow   bool
 	// failed counts input lines the query failed on, shown in the label.
 	failed int
-	height int
-	width  int
+	// wrapWidth is the width lines were last wrapped to.
+	wrapWidth int
+	height    int
+	width     int
 }
 
 // chunk is content added at once, and how many lines it takes in the panel.
@@ -60,12 +62,16 @@ func (b *Bubble) SetSize(width, height int) {
 	b.viewport.SetHeight(height - b.Styles.containerStyle.GetVerticalFrameSize() - 3)
 }
 
-// Reflow wraps the content again, for a new panel width.
+// Reflow wraps the content again if the panel's width changed.
 func (b *Bubble) Reflow() {
+	if b.viewport.Width()-1 == b.wrapWidth {
+		return
+	}
+	b.wrapWidth = b.viewport.Width() - 1
 	b.lines = nil
 	for i, c := range b.chunks {
 		before := len(b.lines)
-		b.lines = utils.AppendWrapped(b.lines, c.content, b.viewport.Width()-1)
+		b.lines = utils.AppendWrapped(b.lines, c.content, b.wrapWidth)
 		b.chunks[i].lines = len(b.lines) - before
 	}
 	b.show(0)
@@ -81,7 +87,8 @@ func (b *Bubble) SetContent(content string) {
 func (b *Bubble) AppendContent(content string) {
 	before := len(b.lines)
 	if content != "" || b.lines == nil {
-		b.lines = utils.AppendWrapped(b.lines, content, b.viewport.Width()-1)
+		b.wrapWidth = b.viewport.Width() - 1
+		b.lines = utils.AppendWrapped(b.lines, content, b.wrapWidth)
 	}
 	b.chunks = append(b.chunks, chunk{content, len(b.lines) - before})
 	b.show(0)
