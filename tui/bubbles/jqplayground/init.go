@@ -2,7 +2,8 @@ package jqplayground
 
 import (
 	"bytes"
-	"cmp"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"time"
@@ -145,15 +146,17 @@ type formatScan struct {
 	// and skipped the JSON and other lines from it on.
 	found                 bool
 	before, kept, skipped int
-	// first is the input's first non-blank byte.
-	first byte
+	// started is set at the first non-blank line, and document if that
+	// line could start a JSON document spread over lines.
+	started, document bool
 }
 
 func (s *formatScan) add(data []byte) {
 	for line := range bytes.Lines(data) {
 		s.scanned += len(line)
 		if trimmed := bytes.TrimSpace(line); len(trimmed) > 0 {
-			s.first = cmp.Or(s.first, trimmed[0])
+			s.document = s.document || !s.started && startsDocument(trimmed)
+			s.started = true
 			s.count(line, trimmed)
 		}
 	}
@@ -184,11 +187,22 @@ func (s formatScan) isJSONLines(data []byte, eof bool) bool {
 	return s.found && s.kept >= s.skipped
 }
 
-// noJSON reports whether the input so far has no JSON lines and can't be
-// the start of a JSON document, which only an object or array spans lines
-// in.
+// noJSON reports whether noJSONAfter lines of input aren't NDJSON, and
+// can't be the start of a JSON document.
 func (s formatScan) noJSON() bool {
-	return !s.found && s.before >= noJSONAfter && s.first != '{' && s.first != '['
+	return s.before+s.kept+s.skipped >= noJSONAfter && (!s.found || s.kept < s.skipped) && !s.document
+}
+
+// startsDocument reports whether line could be the first line of a JSON
+// document: it is the start of valid JSON, cut off.
+func startsDocument(line []byte) bool {
+	d := json.NewDecoder(bytes.NewReader(line))
+	for {
+		_, err := d.Token()
+		if err != nil {
+			return errors.Is(err, io.EOF)
+		}
+	}
 }
 
 // followIfLive makes both panels follow new input the first time NDJSON

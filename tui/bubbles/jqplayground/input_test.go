@@ -237,3 +237,22 @@ func TestLongPrettyJSONWaits(t *testing.T) {
 		t.Fatalf("exit %q, NDJSON %v; want a long pretty-printed document to wait for its end", b.ExitMessage, b.isJSONLines)
 	}
 }
+
+func TestNoJSONExitsForBracketedText(t *testing.T) {
+	b := newLoading(t)
+	b = update(t, b, inputMsg{data: bytes.Repeat([]byte("[pod/web-1/app] starting worker\n"), noJSONAfter)})
+	if !strings.Contains(b.ExitMessage, "No JSON") {
+		t.Fatalf("exit message %q; want text in brackets to end the program", b.ExitMessage)
+	}
+}
+
+func TestStartsDocument(t *testing.T) {
+	for line, want := range map[string]bool{
+		"{": true, "[{": true, `{"a": 1,`: true, "[": true,
+		"[pod/web-1/app] text": false, "[2026-12-14 12:00:01] app.INFO: x": false, "starting server": false,
+	} {
+		if got := startsDocument([]byte(line)); got != want {
+			t.Errorf("startsDocument(%q) = %v, want %v", line, got, want)
+		}
+	}
+}

@@ -3,6 +3,7 @@ package utils
 import (
 	"bytes"
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -85,15 +86,30 @@ func TestJSONInLine(t *testing.T) {
 		{`{"a":1}`, `{"a":1}`},
 		{`2026-12-14T12:00:00.123456789Z {"a":1}`, `{"a":1}`},
 		{`[pod/web-1/app] {"a":1}`, `{"a":1}`},
-		{`[pod/web-1/app] [1,2]`, `[1,2]`},
+		{`[pod/web-1/app] 2026-12-14T12:00:00+01:00 {"a":1}`, `{"a":1}`},
+		{`app-1  | {"a":1}`, `{"a":1}`},
+		{`app-1  | 2026-12-14T12:00:00Z {"a":1}`, `{"a":1}`},
 		{`starting server`, ``},
 		{`[pod/web-1/app] plain text`, ``},
-		{`level=info msg={"a":1} extra`, ``},
+		{`[pod/web-1/app] [1,2]`, ``},
+		{`Loaded plugins: []`, ``},
+		{`retrying request [3]`, ``},
+		{`state: {}`, ``},
+		{`level=info msg={"a":1}`, ``},
+		{`[2026-12-14 12:00:01] production.INFO: User logged in {"user":1} []`, ``},
+		{"ts\tERROR\tmain.go:10\tfailed\t{\"a\":1}", ``},
 	}
 	for _, tt := range tests {
 		got, ok := JSONInLine([]byte(tt.line))
 		if string(got) != tt.want || ok != (tt.want != "") {
 			t.Errorf("JSONInLine(%q) = %q, %v; want %q", tt.line, got, ok, tt.want)
 		}
+	}
+}
+
+func BenchmarkJSONInLineWorstCase(b *testing.B) {
+	line := []byte(strings.Repeat("[", 256) + strings.Repeat("1,", 500_000))
+	for b.Loop() {
+		JSONInLine(line)
 	}
 }

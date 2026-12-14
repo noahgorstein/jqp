@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"regexp"
 	"strings"
 
 	"github.com/alecthomas/chroma/v2"
@@ -168,27 +169,26 @@ func JSONLines(data []byte) (kept []byte, skipped int) {
 	return kept, skipped
 }
 
-// maxLinePrefix is how far into a line JSONInLine looks for JSON.
-const maxLinePrefix = 256
+// logPrefix matches the prefixes log tools put before each line, in the
+// order they combine: a `docker compose logs` service name (`app-1  | `),
+// a `kubectl logs --prefix` source (`[pod/web-1/app] `), and a timestamp
+// from `--timestamps` (`2026-12-14T12:00:00.123456789Z `). At least one is
+// required, and a JSON object must follow.
+var logPrefix = regexp.MustCompile(`^(?:[\w.-]+ +\| +)?(?:\[[^\]\s]+\] +)?(?:\d{4}-\d\d-\d\dT[\d:.]+(?:Z|[+-]\d\d:?\d\d) +)?\{`)
 
-// JSONInLine returns the JSON in a trimmed line: all of it, or an object or
-// array after a short prefix, such as the timestamp `docker logs
-// --timestamps` adds or the `[pod/name/container]` of `kubectl logs
-// --prefix`.
+// maxLogPrefix is how far into a line a prefix may go.
+const maxLogPrefix = 256
+
+// JSONInLine returns the JSON in a trimmed line: all of it, or a JSON
+// object after a prefix that log tools add, as logPrefix matches.
 func JSONInLine(trimmed []byte) ([]byte, bool) {
 	if json.Valid(trimmed) {
 		return trimmed, true
 	}
-	prefix := trimmed[:min(len(trimmed), maxLinePrefix)]
-	for i := 1; i < len(prefix); i++ {
-		j := bytes.IndexAny(prefix[i:], "{[")
-		if j < 0 {
-			break
-		}
-		i += j
-		if json.Valid(trimmed[i:]) {
-			return trimmed[i:], true
-		}
+	m := logPrefix.FindIndex(trimmed[:min(len(trimmed), maxLogPrefix)])
+	if m == nil || m[1] == 1 || trimmed[len(trimmed)-1] != '}' {
+		return nil, false
 	}
-	return nil, false
+	obj := trimmed[m[1]-1:]
+	return obj, json.Valid(obj)
 }
