@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -76,7 +78,7 @@ func TestNewLineResultsAppendAndKeepFocus(t *testing.T) {
 	b := newReady(t, true)
 	b.results = []byte("1\n")
 	b.state = state.Input
-	b = update(t, b, queryResultMsg{rawResults: "2\n", from: 8, to: 16})
+	b = update(t, b, result("2\n", 8, 16))
 	if b.state != state.Input || string(b.results) != "1\n2\n" || b.queriedTo != 16 {
 		t.Fatalf("state %v, results %q, queried to %d; want focus kept, results appended, 16", b.state, b.results, b.queriedTo)
 	}
@@ -96,9 +98,9 @@ func TestCatchUpQueriesOnlyNewLines(t *testing.T) {
 	if !ok {
 		t.Fatal("want a query result")
 	}
-	got.highlightedResults = ""
-	if want := (queryResultMsg{rawResults: "2\n", query: ".a", from: 8, to: 16, gen: b.gen}); got != want {
-		t.Fatalf("got %+v, want %+v: results for the new line only", got, want)
+	got.parts[0].highlighted = "2\n"
+	if want := withGen(result("2\n", 8, 16), b.gen); !reflect.DeepEqual(got, withQuery(want, ".a")) {
+		t.Fatalf("got %+v; want results for the new line only, from 8 to 16", got)
 	}
 }
 
@@ -136,7 +138,7 @@ func TestResultsDroppedWithTheirInput(t *testing.T) {
 	for i, want := range []string{"r1\n", "r2\n"} {
 		b = update(t, b, inputMsg{data: batch})
 		b = update(t, b, content(batch, 2))
-		b = update(t, b, queryResultMsg{rawResults: want, from: i * len(batch), to: (i + 1) * len(batch)})
+		b = update(t, b, result(want, i*len(batch), (i+1)*len(batch)))
 		if string(b.results) != want {
 			t.Fatalf("batch %d: results %q, want %q, with results for dropped input gone", i+1, b.results, want)
 		}
@@ -158,7 +160,7 @@ func TestStaleResultsIgnored(t *testing.T) {
 	var cmds []tea.Cmd
 	b.runQuery(&cmds, ".a", 0)
 	b.handleCtrlC(&cmds)
-	b = update(t, b, queryResultMsg{rawResults: "canceled\n", gen: b.gen - 1})
+	b = update(t, b, withGen(result("canceled\n", 0, 0), b.gen-1))
 	if string(b.results) != "old\n" {
 		t.Fatalf("results %q; want a canceled query's results ignored", b.results)
 	}
@@ -286,5 +288,79 @@ func TestStartsDocument(t *testing.T) {
 		if got := startsDocument([]byte(line)); got != want {
 			t.Errorf("startsDocument(%q) = %v, want %v", line, got, want)
 		}
+	}
+}
+
+// result is a query result for the input from:to, with raw as its results.
+func result(raw string, from, to int) queryResultMsg {
+	return queryResultMsg{parts: []resultPart{{to: to, raw: raw, highlighted: raw}}, from: from, to: to}
+}
+
+func withQuery(m queryResultMsg, query string) queryResultMsg {
+	m.query = query
+	return m
+}
+
+func withGen(m queryResultMsg, gen int) queryResultMsg {
+	m.gen = gen
+	return m
+}
+
+func TestResultsSplitAtInputParts(t *testing.T) {
+	b, err := New(strings.NewReader(""), "STDIN", "", theme.Theme{}, 0, 4, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b = update(t, b, tea.WindowSizeMsg{Width: 80, Height: 24})
+	for i := range 2 {
+		batch := []byte(fmt.Sprintf("{\"a\":%d}\n{\"a\":%d}\n", 2*i, 2*i+1))
+		b = update(t, b, inputMsg{data: batch})
+		b = update(t, b, content(batch, 2))
+	}
+	var cmds []tea.Cmd
+	b.runQuery(&cmds, ".a", 0)
+	b = update(t, b, cmds[0]())
+	if len(b.resultChunks) != 2 || string(b.results) != "0\n1\n2\n3\n" {
+		t.Fatalf("chunks %v, results %q; want one chunk per input part", b.resultChunks, b.results)
+	}
+}
+
+func TestFailedCountDroppedWithInput(t *testing.T) {
+	b, err := New(strings.NewReader(""), "STDIN", "", theme.Theme{}, 0, 2, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b = update(t, b, tea.WindowSizeMsg{Width: 80, Height: 24})
+	batch := lines(2)
+	for i := range 2 {
+		b = update(t, b, inputMsg{data: batch})
+		b = update(t, b, content(batch, 2))
+		msg := result("", i*len(batch), (i+1)*len(batch))
+		msg.parts[0].failed = 2
+		b = update(t, b, msg)
+	}
+	if b.failed != 2 || !strings.Contains(b.output.View(), "(2 failed)") {
+		t.Fatalf("failed %d; want only the kept lines' failures counted", b.failed)
+	}
+}
+
+func TestQueryStatusCountsKeptFailures(t *testing.T) {
+	b, err := New(strings.NewReader(""), "STDIN", "", theme.Theme{}, 0, 2, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b = update(t, b, tea.WindowSizeMsg{Width: 80, Height: 24})
+	batch := lines(2)
+	for range 2 {
+		b = update(t, b, inputMsg{data: batch})
+		b = update(t, b, content(batch, 2))
+	}
+	// A new query's result for both batches, after the first was dropped.
+	msg := result("", 0, 2*len(batch))
+	msg.parts = []resultPart{{to: len(batch), failed: 2}, {to: 2 * len(batch), failed: 2}}
+	msg.failed, msg.lineErr = 4, errors.New("boom")
+	b = update(t, b, msg)
+	if !strings.Contains(b.statusbar.View(), "failed on 2 lines") {
+		t.Fatalf("status %q; want only the kept lines' failures counted", b.statusbar.View())
 	}
 }
