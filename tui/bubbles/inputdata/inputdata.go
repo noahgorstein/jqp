@@ -6,7 +6,6 @@ import (
 	"image/color"
 	"strings"
 
-	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
@@ -16,7 +15,7 @@ import (
 
 type Bubble struct {
 	styles    Styles
-	viewport  viewport.Model
+	pager     utils.Pager
 	height    int
 	width     int
 	inputJSON []byte
@@ -55,12 +54,9 @@ func New(filename string, jqtheme theme.Theme, indent, maxLines int) (Bubble, er
 	styles.containerStyle = styles.containerStyle.BorderForeground(jqtheme.Inactive)
 	styles.infoStyle = styles.infoStyle.BorderForeground(jqtheme.Inactive)
 
-	v := viewport.New()
-	v.SetContent("Waiting for input...")
-
 	b := Bubble{
 		styles:   styles,
-		viewport: v,
+		pager:    utils.NewPager("Waiting for input..."),
 		filename: filename,
 		theme:    jqtheme,
 		indent:   indent,
@@ -99,16 +95,15 @@ func (b *Bubble) SetSize(width, height int) {
 		Width(width - b.styles.containerStyle.GetHorizontalFrameSize()/2 + b.styles.containerStyle.GetHorizontalBorderSize()).
 		Height(height - b.styles.containerStyle.GetVerticalFrameSize() + b.styles.containerStyle.GetVerticalBorderSize())
 
-	b.viewport.SetWidth(width - b.styles.containerStyle.GetHorizontalFrameSize())
-	b.viewport.SetHeight(height - b.styles.containerStyle.GetVerticalFrameSize() - 3)
+	b.pager.SetSize(width-b.styles.containerStyle.GetHorizontalFrameSize(), height-b.styles.containerStyle.GetVerticalFrameSize()-3)
 }
 
 func (b Bubble) View() string {
-	scrollPercent := fmt.Sprintf("%3.f%%", b.viewport.ScrollPercent()*100)
+	scrollPercent := fmt.Sprintf("%3.f%%", b.pager.ScrollPercent()*100)
 
 	info := b.styles.infoStyle.Render(fmt.Sprintf("%s | %s", lipgloss.NewStyle().Italic(true).Render(b.label()), scrollPercent))
-	footer := lipgloss.PlaceHorizontal(b.viewport.Width(), lipgloss.Right, info)
-	content := lipgloss.JoinVertical(lipgloss.Left, b.lines.View(b.viewport, b.highlighter), footer)
+	footer := lipgloss.PlaceHorizontal(b.pager.Width(), lipgloss.Right, info)
+	content := lipgloss.JoinVertical(lipgloss.Left, b.pager.View(b.highlighter), footer)
 
 	return b.styles.containerStyle.Render(content)
 }
@@ -217,14 +212,14 @@ func lastLines(data []byte, n int) []byte {
 // Follow jumps to the bottom and keeps following new input until the user
 // scrolls up.
 func (b *Bubble) Follow() {
-	b.viewport.GotoBottom()
+	b.pager.GotoBottom()
 	b.follow = true
 }
 
 // Loading shows "Loading..." until content is added or lines are skipped.
 func (b *Bubble) Loading() {
 	if b.lines.Len() == 0 && b.skipped == 0 {
-		b.viewport.SetContent("Loading...")
+		b.pager.SetText("Loading...")
 	}
 }
 
@@ -232,14 +227,12 @@ func (b *Bubble) Loading() {
 func (b *Bubble) Skip(n int) {
 	b.skipped += n
 	if b.lines.Len() == 0 {
-		b.viewport.SetContent("Waiting for JSON...")
+		b.pager.SetText("Waiting for JSON...")
 	}
 }
 
 // AddContent shows indented input after what the panel already shows,
 // wrapping only the new content.
-// ponytail: the viewport still measures every line's width on each update;
-// that grows with the input, so a very long stream redraws more slowly.
 func (b *Bubble) AddContent(msg ContentMsg) {
 	for _, p := range msg.Parts {
 		s := segment{bytes: p.Bytes, records: p.Records, content: p.Content}
@@ -253,7 +246,7 @@ func (b *Bubble) AddContent(msg ContentMsg) {
 // panel's width, and returns the segment with how many lines it took.
 func (b *Bubble) wrap(s segment) segment {
 	before := b.lines.Len()
-	b.wrapWidth = b.viewport.Width() - 3
+	b.wrapWidth = b.pager.Width() - 3
 	if s.content != "" {
 		b.lines.Append(s.content, b.wrapWidth, b.highlighter)
 	}
@@ -263,7 +256,7 @@ func (b *Bubble) wrap(s segment) segment {
 
 // Reflow wraps the input again if the panel's width changed.
 func (b *Bubble) Reflow() {
-	if len(b.segments) == 0 || b.viewport.Width()-3 == b.wrapWidth {
+	if len(b.segments) == 0 || b.pager.Width()-3 == b.wrapWidth {
 		return
 	}
 	b.lines = utils.Lines{}
@@ -273,15 +266,10 @@ func (b *Bubble) Reflow() {
 	b.show(0)
 }
 
-// show gives the viewport the current lines, keeping the view on the same
+// show gives the pager the current lines, keeping the view on the same
 // lines after dropped lines above them are removed.
 func (b *Bubble) show(dropped int) {
-	offset := b.viewport.YOffset() - dropped
-	b.viewport.SetContentLines(b.lines.Text)
-	b.viewport.SetYOffset(offset)
-	if b.follow {
-		b.viewport.GotoBottom()
-	}
+	b.pager.SetLines(b.lines, dropped, b.follow)
 }
 
 // QueryEnd is the offset queries run up to. With a cap, it is the end of
@@ -330,6 +318,6 @@ func (b *Bubble) trim() int {
 
 func (b Bubble) Update(msg tea.Msg) (Bubble, tea.Cmd) {
 	var cmd tea.Cmd
-	cmd, b.follow = utils.Scroll(&b.viewport, msg, b.follow)
+	cmd, b.follow = b.pager.Update(msg, b.follow)
 	return b, cmd
 }

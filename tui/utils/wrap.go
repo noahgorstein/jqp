@@ -3,7 +3,6 @@ package utils
 import (
 	"strings"
 
-	"charm.land/bubbles/v2/viewport"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -58,18 +57,4 @@ func (l *Lines) Drop(n int) {
 // Len returns the number of lines.
 func (l Lines) Len() int {
 	return len(l.Text)
-}
-
-// View renders v, which shows these lines, coloring only the lines on
-// screen.
-func (l Lines) View(v viewport.Model, h Highlighter) string {
-	v.StyleLineFunc = func(i int) lipgloss.Style {
-		return lipgloss.NewStyle().Transform(func(s string) string {
-			if i >= len(l.colored) || l.colored[i] {
-				return s
-			}
-			return h.Line(s)
-		})
-	}
-	return v.View()
 }

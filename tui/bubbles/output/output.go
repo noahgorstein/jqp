@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"image/color"
 
-	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
@@ -13,11 +12,11 @@ import (
 )
 
 type Bubble struct {
-	Ready    bool
-	Styles   Styles
-	viewport viewport.Model
-	chunks   []chunk
-	lines    utils.Lines
+	Ready  bool
+	Styles Styles
+	pager  utils.Pager
+	chunks []chunk
+	lines  utils.Lines
 	// highlighter colors the lines on screen.
 	highlighter utils.Highlighter
 	follow      bool
@@ -39,10 +38,9 @@ func New(jqtheme theme.Theme) Bubble {
 	styles := DefaultStyles()
 	styles.containerStyle = styles.containerStyle.BorderForeground(jqtheme.Inactive)
 	styles.infoStyle = styles.infoStyle.BorderForeground(jqtheme.Inactive)
-	v := viewport.New()
 	b := Bubble{
-		Styles:   styles,
-		viewport: v,
+		Styles: styles,
+		pager:  utils.NewPager(""),
 
 		highlighter: utils.NewHighlighter(jqtheme.ChromaStyle),
 	}
@@ -62,16 +60,15 @@ func (b *Bubble) SetSize(width, height int) {
 		Width(width - b.Styles.containerStyle.GetHorizontalFrameSize()/2 + b.Styles.containerStyle.GetHorizontalBorderSize()).
 		Height(height - b.Styles.containerStyle.GetVerticalFrameSize() + b.Styles.containerStyle.GetVerticalBorderSize())
 
-	b.viewport.SetWidth(width - b.Styles.containerStyle.GetHorizontalFrameSize())
-	b.viewport.SetHeight(height - b.Styles.containerStyle.GetVerticalFrameSize() - 3)
+	b.pager.SetSize(width-b.Styles.containerStyle.GetHorizontalFrameSize(), height-b.Styles.containerStyle.GetVerticalFrameSize()-3)
 }
 
 // Reflow wraps the content again if the panel's width changed.
 func (b *Bubble) Reflow() {
-	if b.viewport.Width()-1 == b.wrapWidth {
+	if b.pager.Width()-1 == b.wrapWidth {
 		return
 	}
-	b.wrapWidth = b.viewport.Width() - 1
+	b.wrapWidth = b.pager.Width() - 1
 	b.lines = utils.Lines{}
 	for i, c := range b.chunks {
 		before := b.lines.Len()
@@ -94,7 +91,7 @@ func (b *Bubble) AppendContent(contents ...string) {
 	for _, content := range contents {
 		before := b.lines.Len()
 		if content != "" {
-			b.wrapWidth = b.viewport.Width() - 1
+			b.wrapWidth = b.pager.Width() - 1
 			b.lines.Append(content, b.wrapWidth, b.highlighter)
 		}
 		b.chunks = append(b.chunks, chunk{content, b.lines.Len() - before})
@@ -114,26 +111,21 @@ func (b *Bubble) DropFirst() {
 	b.show(dropped)
 }
 
-// show gives the viewport the current lines, keeping the view on the same
+// show gives the pager the current lines, keeping the view on the same
 // lines after dropped lines above them are removed.
 func (b *Bubble) show(dropped int) {
-	offset := b.viewport.YOffset() - dropped
-	b.viewport.SetContentLines(b.lines.Text)
-	b.viewport.SetYOffset(offset)
-	if b.follow {
-		b.viewport.GotoBottom()
-	}
+	b.pager.SetLines(b.lines, dropped, b.follow)
 }
 
 // Follow jumps to the bottom and keeps following new content until the
 // user scrolls up.
 func (b *Bubble) Follow() {
-	b.viewport.GotoBottom()
+	b.pager.GotoBottom()
 	b.follow = true
 }
 
 func (b *Bubble) ScrollToTop() {
-	b.viewport.GotoTop()
+	b.pager.GotoTop()
 	b.follow = false
 }
 
@@ -144,15 +136,15 @@ func (b *Bubble) SetFailed(n int) {
 }
 
 func (b Bubble) View() string {
-	scrollPercent := fmt.Sprintf("%3.f%%", b.viewport.ScrollPercent()*100)
+	scrollPercent := fmt.Sprintf("%3.f%%", b.pager.ScrollPercent()*100)
 
 	label := "output"
 	if b.failed > 0 {
 		label = fmt.Sprintf("output (%d failed)", b.failed)
 	}
 	info := b.Styles.infoStyle.Render(fmt.Sprintf("%s | %s", lipgloss.NewStyle().Italic(true).Render(label), scrollPercent))
-	footer := lipgloss.PlaceHorizontal(b.viewport.Width(), lipgloss.Right, info)
-	content := lipgloss.JoinVertical(lipgloss.Left, b.lines.View(b.viewport, b.highlighter), footer)
+	footer := lipgloss.PlaceHorizontal(b.pager.Width(), lipgloss.Right, info)
+	content := lipgloss.JoinVertical(lipgloss.Left, b.pager.View(b.highlighter), footer)
 
 	return b.Styles.containerStyle.Render(content)
 }
@@ -163,6 +155,6 @@ func (Bubble) Init() tea.Cmd {
 
 func (b Bubble) Update(msg tea.Msg) (Bubble, tea.Cmd) {
 	var cmd tea.Cmd
-	cmd, b.follow = utils.Scroll(&b.viewport, msg, b.follow)
+	cmd, b.follow = b.pager.Update(msg, b.follow)
 	return b, cmd
 }

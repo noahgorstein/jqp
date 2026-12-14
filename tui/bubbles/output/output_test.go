@@ -22,19 +22,19 @@ func TestFollowOnlyAfterGoToBottom(t *testing.T) {
 	b.AppendContent(more)
 
 	b.AppendContent(more)
-	if b.viewport.AtBottom() {
+	if b.pager.AtBottom() {
 		t.Fatal("new content moved the view before G was pressed")
 	}
 
 	b = press(b, tea.KeyPressMsg{Code: 'g', Text: "G", Mod: tea.ModShift})
 	b.AppendContent(more)
-	if !b.viewport.AtBottom() {
+	if !b.pager.AtBottom() {
 		t.Fatal("after G, new content should keep the view at the bottom")
 	}
 
 	b = press(b, tea.KeyPressMsg{Code: tea.KeyUp})
 	b.AppendContent(more)
-	if b.viewport.AtBottom() {
+	if b.pager.AtBottom() {
 		t.Fatal("after scrolling up, new content should leave the view alone")
 	}
 }
