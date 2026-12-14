@@ -18,6 +18,10 @@ import (
 // a busy stream redraws a few times a second instead of on every read.
 const inputBatchDelay = 200 * time.Millisecond
 
+// maxInputBatch ends a batch early, so fast input is read at the pace jqp
+// handles it instead of being held in memory a batch at a time.
+const maxInputBatch = 4 << 20
+
 // inputMsg carries the input read since the last inputMsg.
 type inputMsg struct {
 	data []byte
@@ -59,17 +63,18 @@ func waitForInput(chunks <-chan []byte) tea.Cmd {
 		if !ok {
 			return inputMsg{eof: true}
 		}
+		idle := time.Since(start) >= liveAfter
 		msg := collectInput(data, chunks)
-		msg.idle = time.Since(start) >= liveAfter
+		msg.idle = idle
 		return msg
 	}
 }
 
 // collectInput adds what arrives on chunks to data until inputBatchDelay
-// passes or the input ends.
+// passes, data reaches maxInputBatch or the input ends.
 func collectInput(data []byte, chunks <-chan []byte) inputMsg {
 	timeout := time.After(inputBatchDelay)
-	for {
+	for len(data) < maxInputBatch {
 		select {
 		case chunk, ok := <-chunks:
 			if !ok {
@@ -80,6 +85,7 @@ func collectInput(data []byte, chunks <-chan []byte) inputMsg {
 			return inputMsg{data: data}
 		}
 	}
+	return inputMsg{data: data}
 }
 
 // handleInput shows input as it arrives. NDJSON is shown line by line (for
