@@ -44,8 +44,14 @@ type Bubble struct {
 	pending          []byte
 	inputDone        bool
 	live             bool
-	lastQuery        string
-	queriedTo        int
+	// query is the query whose results are shown, and queriedTo the input
+	// offset they cover up to; new NDJSON lines past it get the same query.
+	query     string
+	queriedTo int
+	// gen numbers query runs; only the latest run's results are used.
+	gen int
+	// skipped counts NDJSON lines left out because they aren't JSON.
+	skipped int
 }
 
 // New returns a playground that reads input in the background. maxLines caps

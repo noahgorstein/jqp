@@ -2,6 +2,7 @@ package jqplayground
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"time"
 
@@ -80,9 +81,10 @@ func collectInput(data []byte, chunks <-chan []byte) inputMsg {
 	}
 }
 
-// handleInput shows input as it arrives. While every complete line so far is
-// JSON, the input is treated as NDJSON and shown line by line (for example
-// `tail -f app.log | jqp`); anything else is shown once the input ends.
+// handleInput shows input as it arrives. Input whose lines are mostly JSON
+// is treated as NDJSON and shown line by line (for example
+// `tail -f app.log | jqp`), leaving out lines that aren't JSON; anything else
+// is shown once the input ends.
 func (b *Bubble) handleInput(msg inputMsg, cmds *[]tea.Cmd) {
 	b.inputDone = msg.eof
 	b.inputdata.Loading()
@@ -95,31 +97,54 @@ func (b *Bubble) handleInput(msg inputMsg, cmds *[]tea.Cmd) {
 		return
 	}
 	b.followIfLive(msg)
+	b.pending = b.pending[len(ready):]
+	ready = b.keepJSONLines(ready, cmds)
 	if len(ready) == 0 {
 		b.keepReading(cmds)
 		return
 	}
-	b.pending = b.pending[len(ready):]
 	*cmds = append(*cmds, b.inputdata.Append(ready, b.isJSONLines))
 }
 
-// detectFormat sets isJSONLines from the input so far and reports whether it
-// can be shown yet. Invalid input ends the program once all of it is read.
-func (b *Bubble) detectFormat(ready []byte, eof bool, cmds *[]tea.Cmd) bool {
-	if !eof {
-		b.isJSONLines = len(ready) > 0 && utils.IsValidJSONLines(ready) == nil
-		if !b.isJSONLines {
-			b.keepReading(cmds)
-		}
-		return b.isJSONLines
+// keepJSONLines returns the lines of NDJSON data that are JSON, and says in
+// the status bar how many lines were left out so far.
+func (b *Bubble) keepJSONLines(data []byte, cmds *[]tea.Cmd) []byte {
+	if !b.isJSONLines {
+		return data
 	}
-	_, isJSONLines, err := utils.IsValidInput(ready)
-	if err != nil {
+	kept, skipped := utils.JSONLines(data)
+	if skipped > 0 {
+		b.skipped += skipped
+		*cmds = append(*cmds, b.statusbar.NewStatusMessage(fmt.Sprintf("Skipped %d lines that aren't JSON.", b.skipped), false))
+	}
+	return kept
+}
+
+// detectFormat sets isJSONLines from the input so far and reports whether it
+// can be shown yet. Other input than NDJSON is shown at its end if it is one
+// JSON document, and ends the program if not.
+func (b *Bubble) detectFormat(ready []byte, eof bool, cmds *[]tea.Cmd) bool {
+	b.isJSONLines = isJSONLines(ready, eof)
+	if b.isJSONLines || (eof && utils.IsValidJSON(ready) == nil) {
+		return true
+	}
+	if eof {
 		b.handleInvalidInput(cmds)
+	} else {
+		b.keepReading(cmds)
+	}
+	return false
+}
+
+// isJSONLines reports whether at least half of data's lines are JSON, so a
+// banner or a stray log line doesn't stop a stream from showing. At the end
+// of the input, one JSON document spread over lines is not NDJSON.
+func isJSONLines(data []byte, eof bool) bool {
+	kept, skipped := utils.JSONLines(data)
+	if eof && skipped > 0 && utils.IsValidJSON(data) == nil {
 		return false
 	}
-	b.isJSONLines = isJSONLines
-	return true
+	return len(kept) > 0 && bytes.Count(kept, []byte("\n")) >= skipped
 }
 
 // followIfLive makes both panels follow new input the first time NDJSON

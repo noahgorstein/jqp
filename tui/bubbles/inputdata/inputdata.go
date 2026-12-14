@@ -33,7 +33,7 @@ type Bubble struct {
 	indent   int
 }
 
-// segment is one batch of input: its bytes, its NDJSON lines, and the lines
+// segment is one part of the input: its bytes, its NDJSON lines, and the lines
 // it takes in the panel.
 type segment struct {
 	bytes, records, lines int
@@ -108,27 +108,54 @@ func (b Bubble) View() string {
 
 // ContentMsg carries highlighted input to add to the panel with AddContent.
 type ContentMsg struct {
-	Content *bytes.Buffer
-	// Bytes and Records are the size of the input Content shows.
+	Parts []Part
+}
+
+// Part is highlighted input, and the size of the input it shows. Old input
+// is dropped a whole part at a time.
+type Part struct {
+	Content        *bytes.Buffer
 	Bytes, Records int
 }
 
 // Append adds data to the input and returns a command that highlights just
 // that data, off the UI goroutine, as a ContentMsg. NDJSON beyond maxLines
-// is dropped from the start of data first.
+// is dropped from the start of data first, and the rest is split into parts
+// of a tenth of maxLines, so dropping old parts keeps at least 90% of it.
 func (b *Bubble) Append(data []byte, isJSONLines bool) tea.Cmd {
+	partLines := 0
 	if isJSONLines {
 		data = b.capLines(data)
+		partLines = (b.maxLines + 9) / 10
 	}
 	start := len(b.inputJSON)
 	b.inputJSON = append(b.inputJSON, data...)
 	data = b.inputJSON[start:]
-	records := countLines(data)
 	style, indent := b.theme.ChromaStyle, b.indent
 	return func() tea.Msg {
-		content, _ := utils.Prettify(data, style, isJSONLines, indent)
-		return ContentMsg{Content: content, Bytes: len(data), Records: records}
+		var msg ContentMsg
+		for _, p := range splitLines(data, partLines) {
+			content, _ := utils.Prettify(p, style, isJSONLines, indent)
+			msg.Parts = append(msg.Parts, Part{content, len(p), countLines(p)})
+		}
+		return msg
 	}
+}
+
+// splitLines splits data into pieces of n lines; 0 doesn't split it.
+func splitLines(data []byte, n int) [][]byte {
+	var parts [][]byte
+	start, end, count := 0, 0, 0
+	for line := range bytes.Lines(data) {
+		end, count = end+len(line), count+1
+		if count == n {
+			parts, start, count = append(parts, data[start:end]), end, 0
+		}
+	}
+	if start < len(data) || len(parts) == 0 {
+		parts = append(parts, data[start:])
+	}
+	return parts
 }
 
 // capLines returns the last maxLines lines of data.
@@ -181,12 +208,14 @@ func (b *Bubble) Loading() {
 // ponytail: the viewport still measures every line's width on each update;
 // that grows with the input, so a very long stream redraws more slowly.
 func (b *Bubble) AddContent(msg ContentMsg) {
-	before := len(b.lines)
-	if msg.Content != nil && msg.Content.Len() > 0 {
-		b.lines = utils.AppendWrapped(b.lines, msg.Content.String(), b.viewport.Width()-3)
+	for _, p := range msg.Parts {
+		before := len(b.lines)
+		if p.Content != nil && p.Content.Len() > 0 {
+			b.lines = utils.AppendWrapped(b.lines, p.Content.String(), b.viewport.Width()-3)
+		}
+		b.segments = append(b.segments, segment{p.Bytes, p.Records, len(b.lines) - before})
+		b.records += p.Records
 	}
-	b.segments = append(b.segments, segment{msg.Bytes, msg.Records, len(b.lines) - before})
-	b.records += msg.Records
 	offset := b.viewport.YOffset() - b.trim()
 	b.viewport.SetContentLines(b.lines)
 	b.viewport.SetYOffset(offset)
@@ -195,7 +224,7 @@ func (b *Bubble) AddContent(msg ContentMsg) {
 	}
 }
 
-// trim drops the oldest batches of input while more than maxLines NDJSON
+// trim drops the oldest parts of input while more than maxLines NDJSON
 // lines are kept, and returns how many panel lines it dropped.
 func (b *Bubble) trim() int {
 	dropped := 0

@@ -2,6 +2,7 @@ package jqplayground
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"testing"
 
@@ -34,8 +35,8 @@ func TestNDJSONStreamsCompleteLines(t *testing.T) {
 		t.Fatalf("after second batch: input %q", got)
 	}
 	b = update(t, b, inputMsg{data: []byte(`{"c":3}`), eof: true})
-	if got := shown(b); got != "{\"a\":1}\n{\"b\":2}\n{\"c\":3}" {
-		t.Fatalf("at end: input %q, want the last line without a newline too", got)
+	if got := shown(b); got != "{\"a\":1}\n{\"b\":2}\n{\"c\":3}\n" {
+		t.Fatalf("at end: input %q, want the last line, without a newline, too", got)
 	}
 }
 
@@ -83,7 +84,7 @@ func TestNewLineResultsAppendAndKeepFocus(t *testing.T) {
 func TestCatchUpQueriesOnlyNewLines(t *testing.T) {
 	b := newLoading(t)
 	b = update(t, b, inputMsg{data: []byte("{\"a\":1}\n")})
-	b.lastQuery, b.queriedTo, b.state = ".a", 8, state.Query
+	b.query, b.queriedTo, b.state = ".a", 8, state.Query
 	b = update(t, b, inputMsg{data: []byte("{\"a\":2}\n")})
 	var cmds []tea.Cmd
 	b.catchUp(&cmds)
@@ -95,9 +96,14 @@ func TestCatchUpQueriesOnlyNewLines(t *testing.T) {
 		t.Fatal("want a query result")
 	}
 	got.highlightedResults = ""
-	if want := (queryResultMsg{rawResults: "2\n", from: 8, to: 16}); got != want {
+	if want := (queryResultMsg{rawResults: "2\n", query: ".a", from: 8, to: 16, gen: b.gen}); got != want {
 		t.Fatalf("got %+v, want %+v: results for the new line only", got, want)
 	}
+}
+
+// content is the highlighted input for data, as Append returns it.
+func content(data []byte, records int) inputdata.ContentMsg {
+	return inputdata.ContentMsg{Parts: []inputdata.Part{{Content: bytes.NewBuffer(data), Bytes: len(data), Records: records}}}
 }
 
 // lines returns n NDJSON lines.
@@ -108,12 +114,12 @@ func lines(n int) []byte {
 func TestLiveStreamFollows(t *testing.T) {
 	b := newLoading(t)
 	b = update(t, b, inputMsg{data: lines(100)})
-	b = update(t, b, inputdata.ContentMsg{Content: bytes.NewBuffer(lines(100))})
+	b = update(t, b, content(lines(100), 100))
 	if b.live || strings.Contains(b.inputdata.View(), "100%") {
 		t.Fatal("input that arrived without a pause: want it shown from the top")
 	}
 	b = update(t, b, inputMsg{data: lines(1), idle: true})
-	b = update(t, b, inputdata.ContentMsg{Content: bytes.NewBuffer(lines(1))})
+	b = update(t, b, content(lines(1), 1))
 	if !b.live || !strings.Contains(b.inputdata.View(), "100%") {
 		t.Fatal("input after a pause: want the input panel following at the bottom")
 	}
@@ -128,10 +134,42 @@ func TestResultsDroppedWithTheirInput(t *testing.T) {
 	batch := lines(2)
 	for i, want := range []string{"r1\n", "r2\n"} {
 		b = update(t, b, inputMsg{data: batch})
-		b = update(t, b, inputdata.ContentMsg{Content: bytes.NewBuffer(batch), Bytes: len(batch), Records: 2})
+		b = update(t, b, content(batch, 2))
 		b = update(t, b, queryResultMsg{rawResults: want, from: i * len(batch), to: (i + 1) * len(batch)})
 		if string(b.results) != want {
 			t.Fatalf("batch %d: results %q, want %q, with results for dropped input gone", i+1, b.results, want)
 		}
+	}
+}
+
+func TestSkipsLinesThatArentJSON(t *testing.T) {
+	b := newLoading(t)
+	b = update(t, b, inputMsg{data: []byte("starting server\n{\"a\":1}\n")})
+	b = update(t, b, inputMsg{data: []byte("oops\n\n{\"a\":2}\n")})
+	if got := shown(b); got != "{\"a\":1}\n{\"a\":2}\n" || b.skipped != 2 {
+		t.Fatalf("input %q, skipped %d; want the JSON lines only, 2 skipped", got, b.skipped)
+	}
+}
+
+func TestStaleResultsIgnored(t *testing.T) {
+	b := newReady(t, true)
+	b.results = []byte("old\n")
+	var cmds []tea.Cmd
+	b.runQuery(&cmds, ".a", 0)
+	b.handleCtrlC(&cmds)
+	b = update(t, b, queryResultMsg{rawResults: "canceled\n", gen: b.gen - 1})
+	if string(b.results) != "old\n" {
+		t.Fatalf("results %q; want a canceled query's results ignored", b.results)
+	}
+}
+
+func TestFailedQueryKeepsShownQuery(t *testing.T) {
+	b := newReady(t, true)
+	b.query, b.queriedTo, b.results = ".a", 8, []byte("1\n")
+	var cmds []tea.Cmd
+	b.runQuery(&cmds, ".[", 0)
+	b = update(t, b, queryResultMsg{query: ".[", err: errors.New("bad query"), gen: b.gen})
+	if b.query != ".a" || b.queriedTo != 8 || string(b.results) != "1\n" {
+		t.Fatalf("query %q to %d, results %q; want the shown results and their query kept", b.query, b.queriedTo, b.results)
 	}
 }

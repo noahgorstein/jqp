@@ -33,8 +33,8 @@ func TestKeepsLastLines(t *testing.T) {
 		t.Fatalf("one batch over the cap: kept %q, want lines 3-5", got)
 	}
 	add(t, &b, ndjson(6, 7))
-	if got := string(b.GetInputJSON()); got != ndjson(6, 7) || b.Base() != len(ndjson(3, 5)) {
-		t.Fatalf("kept %q from offset %d; want the oldest batch dropped", got, b.Base())
+	if got := string(b.GetInputJSON()); got != ndjson(5, 7) || b.Base() != len(ndjson(3, 4)) {
+		t.Fatalf("kept %q from offset %d; want lines 5-7", got, b.Base())
 	}
 	if b.End() != len(ndjson(3, 7)) {
 		t.Fatalf("End = %d, want the offset past everything kept so far", b.End())
@@ -51,5 +51,17 @@ func TestLabelShowsDroppedLines(t *testing.T) {
 	add(t, &b, ndjson(4, 9))
 	if !strings.Contains(b.View(), "(last 3 lines)") {
 		t.Fatalf("lines dropped from one big batch: want the label to say so, got:\n%s", b.View())
+	}
+}
+
+func TestSmallBatchAfterBigOneKeepsMostLines(t *testing.T) {
+	b, _ := New("STDIN", theme.Theme{}, 2, 100)
+	add(t, &b, ndjson(1, 100))
+	add(t, &b, ndjson(101, 110))
+	if b.records < 90 || b.records > 100 {
+		t.Fatalf("kept %d lines, want 90 to 100", b.records)
+	}
+	if !strings.HasSuffix(string(b.GetInputJSON()), ndjson(101, 110)) {
+		t.Fatal("want the newest lines kept")
 	}
 }

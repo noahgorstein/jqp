@@ -19,13 +19,15 @@ type errorMsg struct {
 	error error
 }
 
-// queryResultMsg carries the results of the last query on the input bytes
-// from:to, counted from the start of all input read. Results from a later
-// offset than 0 are for newly read NDJSON lines.
+// queryResultMsg carries the results of query on the input bytes from:to,
+// counted from the start of all input read. Results from a later offset than
+// 0 are for newly read NDJSON lines. gen numbers the run, so results of a run
+// that was canceled or replaced are ignored.
 type queryResultMsg struct {
 	rawResults         string
 	highlightedResults string
-	from, to           int
+	query              string
+	from, to, gen      int
 	err                error
 }
 
@@ -104,13 +106,13 @@ func executeQueryOnInput(ctx context.Context, queryString string, data []byte, i
 	return results.String(), nil
 }
 
-// executeQueryCommand runs the last query on the input from byte offset from
-// on. A query that is canceled, by ctrl+c or a newer query, returns no message.
-func (b *Bubble) executeQueryCommand(ctx context.Context, from int) tea.Cmd {
-	query, isJSONLines := b.lastQuery, b.isJSONLines
+// executeQueryCommand runs query on the input from byte offset from on. A
+// query that is canceled, by ctrl+c or a newer query, returns no message.
+func (b *Bubble) executeQueryCommand(ctx context.Context, query string, from int) tea.Cmd {
+	isJSONLines := b.isJSONLines
 	style, indent := b.theme.ChromaStyle, b.indent
 	data, base := b.inputdata.GetInputJSON(), b.inputdata.Base()
-	msg := queryResultMsg{from: from, to: base + len(data)}
+	msg := queryResultMsg{query: query, from: from, to: base + len(data), gen: b.gen}
 	data = data[max(from-base, 0):]
 	return func() tea.Msg {
 		results, err := executeQueryOnInput(ctx, query, data, isJSONLines)

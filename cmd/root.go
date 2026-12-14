@@ -79,6 +79,9 @@ You can provide the input JSON or NDJSON either through a file or via standard i
 		if !cmd.Flags().Changed(flagsName.maxLines) && viper.IsSet(configKeysName.maxLines) {
 			flags.maxLines = viper.GetInt(configKeysName.maxLines)
 		}
+		if flags.maxLines < 0 {
+			return errors.New("max-lines must be 0 or more")
+		}
 
 		// Input is read in the background, so the UI opens at once and
 		// NDJSON streams like `tail -f app.log | jqp` show lines as they arrive.

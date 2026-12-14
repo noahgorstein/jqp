@@ -146,3 +146,18 @@ func Prettify(inputJSON []byte, chromaStyle *chroma.Style, isJSONLines bool, ind
 	}
 	return &buf, nil
 }
+
+// JSONLines returns the lines of data that are JSON, each ending in a
+// newline, and how many other non-blank lines it left out.
+func JSONLines(data []byte) (kept []byte, skipped int) {
+	for line := range bytes.Lines(data) {
+		switch trimmed := bytes.TrimSpace(line); {
+		case len(trimmed) == 0:
+		case json.Valid(trimmed):
+			kept = append(append(kept, bytes.TrimRight(line, "\r\n")...), '\n')
+		default:
+			skipped++
+		}
+	}
+	return kept, skipped
+}
