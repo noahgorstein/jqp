@@ -255,7 +255,7 @@ func (b *Bubble) wrap(s segment) segment {
 	before := b.lines.Len()
 	b.wrapWidth = b.viewport.Width() - 3
 	if s.content != "" {
-		b.lines.Append(s.content, b.wrapWidth)
+		b.lines.Append(s.content, b.wrapWidth, b.highlighter)
 	}
 	s.lines = b.lines.Len() - before
 	return s

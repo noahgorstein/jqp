@@ -76,7 +76,7 @@ func (b *Bubble) Reflow() {
 	for i, c := range b.chunks {
 		before := b.lines.Len()
 		if c.content != "" {
-			b.lines.Append(c.content, b.wrapWidth)
+			b.lines.Append(c.content, b.wrapWidth, b.highlighter)
 		}
 		b.chunks[i].lines = b.lines.Len() - before
 	}
@@ -95,7 +95,7 @@ func (b *Bubble) AppendContent(contents ...string) {
 		before := b.lines.Len()
 		if content != "" {
 			b.wrapWidth = b.viewport.Width() - 1
-			b.lines.Append(content, b.wrapWidth)
+			b.lines.Append(content, b.wrapWidth, b.highlighter)
 		}
 		b.chunks = append(b.chunks, chunk{content, b.lines.Len() - before})
 	}
