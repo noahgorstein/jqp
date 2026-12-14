@@ -407,3 +407,17 @@ func TestTextAfterDocumentStartLetGo(t *testing.T) {
 		}
 	}
 }
+
+func TestQueryRunsOnEachLine(t *testing.T) {
+	for _, tt := range []struct{ input, want, err string }{
+		{"{\"a\":1}\n{\"a\":2}\n", "1\n2\n", "<nil>"},
+		{"{\"a\":1}\r\n{\"a\":2}\r\n", "1\n2\n", "<nil>"},
+		{"{\"a\":1}\n{\"a\":2}", "1\n2\n", "<nil>"},
+		{"{\"a\":1}\n\n{\"a\":2}\n", "1\n2\n", "query failed on 1 lines, first: EOF"},
+	} {
+		got, err := executeQueryOnInput(context.Background(), ".a", []byte(tt.input), true)
+		if got != tt.want || fmt.Sprint(err) != tt.err {
+			t.Errorf("%q: results %q, err %v; want %q, %s", tt.input, got, err, tt.want, tt.err)
+		}
+	}
+}

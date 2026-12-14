@@ -3,7 +3,6 @@ package utils
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"regexp"
 	"strings"
 )
@@ -22,39 +21,9 @@ func indentUnit(spaces int) string {
 	return strings.Repeat(" ", spaces)
 }
 
-// IsValidInput checks the validity of input data as JSON or JSON lines.
-// It takes a byte slice 'data' and returns two boolean values indicating
-// whether the data is valid JSON and valid JSON lines, along with an error
-// if the data is not valid in either format.
-func IsValidInput(data []byte) (isValidJSON bool, isValidJSONLines bool, err error) {
-	if len(data) == 0 {
-		err = errors.New("data is not valid JSON or NDJSON")
-		return false, false, err
-	}
-
-	isValidJSON = IsValidJSON(data) == nil
-	isValidJSONLines = IsValidJSONLines(data) == nil
-
-	if !isValidJSON && !isValidJSONLines {
-		err = errors.New("data is not valid JSON or NDJSON")
-		return false, false, err
-	}
-
-	return isValidJSON, isValidJSONLines, nil
-}
-
 func IsValidJSON(input []byte) error {
 	var js json.RawMessage
 	return json.Unmarshal(input, &js)
-}
-
-func IsValidJSONLines(input []byte) error {
-	maxBufferSize := 100 * 1024 * 1024 // 100MB
-	err := ScanLinesWithDynamicBufferSize(input, maxBufferSize, IsValidJSON)
-	if err != nil {
-		return err
-	}
-	return nil
 }
 
 // Indent indents JSON, or each line of NDJSON when isJSONLines is true,
