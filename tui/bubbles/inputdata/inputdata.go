@@ -36,10 +36,12 @@ type Bubble struct {
 	indent   int
 }
 
-// segment is one part of the input: its bytes, its NDJSON lines, and the lines
-// it takes in the panel.
+// segment is one part of the input: its bytes and NDJSON lines, and its
+// highlighted content and the lines that takes in the panel. The panel's
+// lines are substrings of the content, so keeping it costs little memory.
 type segment struct {
 	bytes, records, lines int
+	content               string
 }
 
 // New returns an empty input panel. maxLines caps how many NDJSON lines are
@@ -227,14 +229,43 @@ func (b *Bubble) Loading() {
 // that grows with the input, so a very long stream redraws more slowly.
 func (b *Bubble) AddContent(msg ContentMsg) {
 	for _, p := range msg.Parts {
-		before := len(b.lines)
-		if p.Content != nil && p.Content.Len() > 0 {
-			b.lines = utils.AppendWrapped(b.lines, p.Content.String(), b.viewport.Width()-3)
+		s := segment{bytes: p.Bytes, records: p.Records}
+		if p.Content != nil {
+			s.content = p.Content.String()
 		}
-		b.segments = append(b.segments, segment{p.Bytes, p.Records, len(b.lines) - before})
+		b.segments = append(b.segments, b.wrap(s))
 		b.records += p.Records
 	}
-	offset := b.viewport.YOffset() - b.trim()
+	b.show(b.trim())
+}
+
+// wrap adds the segment's content to the panel's lines, wrapped to the
+// panel's width, and returns the segment with how many lines it took.
+func (b *Bubble) wrap(s segment) segment {
+	before := len(b.lines)
+	if s.content != "" {
+		b.lines = utils.AppendWrapped(b.lines, s.content, b.viewport.Width()-3)
+	}
+	s.lines = len(b.lines) - before
+	return s
+}
+
+// Reflow wraps the input again, for a new panel width.
+func (b *Bubble) Reflow() {
+	if len(b.segments) == 0 {
+		return
+	}
+	b.lines = nil
+	for i, s := range b.segments {
+		b.segments[i] = b.wrap(s)
+	}
+	b.show(0)
+}
+
+// show gives the viewport the current lines, keeping the view on the same
+// lines after dropped lines above them are removed.
+func (b *Bubble) show(dropped int) {
+	offset := b.viewport.YOffset() - dropped
 	b.viewport.SetContentLines(b.lines)
 	b.viewport.SetYOffset(offset)
 	if b.follow {

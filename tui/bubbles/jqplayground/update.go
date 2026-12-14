@@ -148,7 +148,8 @@ func (b *Bubble) handleWindowSizeMsg(msg tea.WindowSizeMsg) {
 	b.width = msg.Width
 	b.height = msg.Height
 	b.resizeBubbles()
-	// Re-render the output content to reflow text for the new window dimensions
+	// Re-wrap both panels for the new window dimensions
+	b.inputdata.Reflow()
 	b.output.Reflow()
 }
 
@@ -330,7 +331,8 @@ func (b *Bubble) handleCtrlT() {
 	}
 	b.help.SetInputPanelVisibility(b.showInputPanel)
 	b.resizeBubbles()
-	// Re-render the output content to reflow text for the new panel width
+	// Re-wrap both panels for the new panel width
+	b.inputdata.Reflow()
 	b.output.Reflow()
 }
 
