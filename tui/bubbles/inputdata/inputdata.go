@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"image/color"
+	"strings"
 
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
@@ -14,34 +15,50 @@ import (
 )
 
 type Bubble struct {
-	styles               Styles
-	viewport             viewport.Model
-	height               int
-	width                int
-	inputJSON            []byte
-	highlightedJSON      *bytes.Buffer
-	filename             string
-	theme                theme.Theme
-	indent               int
-	setInitialContentSub chan setPrettifiedContentMsg
+	styles    Styles
+	viewport  viewport.Model
+	height    int
+	width     int
+	inputJSON []byte
+	lines     []string
+	follow    bool
+	maxLines  int
+	// base is how many bytes of input were dropped from the start, so offsets
+	// into the input stay valid after old lines are dropped.
+	base    int
+	dropped bool
+	// skipped counts NDJSON lines left out because they aren't JSON.
+	skipped  int
+	records  int
+	segments []segment
+	filename string
+	theme    theme.Theme
+	indent   int
 }
 
-func New(inputJSON []byte, filename string, jqtheme theme.Theme, indent int) (Bubble, error) {
+// segment is one part of the input: its bytes, its NDJSON lines, and the lines
+// it takes in the panel.
+type segment struct {
+	bytes, records, lines int
+}
+
+// New returns an empty input panel. maxLines caps how many NDJSON lines are
+// kept, dropping the oldest; 0 keeps them all.
+func New(filename string, jqtheme theme.Theme, indent, maxLines int) (Bubble, error) {
 	styles := DefaultStyles()
 	styles.containerStyle = styles.containerStyle.BorderForeground(jqtheme.Inactive)
 	styles.infoStyle = styles.infoStyle.BorderForeground(jqtheme.Inactive)
 
 	v := viewport.New()
-	v.SetContent("Loading...")
+	v.SetContent("Waiting for input...")
 
 	b := Bubble{
-		styles:               styles,
-		viewport:             v,
-		inputJSON:            inputJSON,
-		filename:             filename,
-		theme:                jqtheme,
-		indent:               indent,
-		setInitialContentSub: make(chan setPrettifiedContentMsg),
+		styles:   styles,
+		viewport: v,
+		filename: filename,
+		theme:    jqtheme,
+		indent:   indent,
+		maxLines: maxLines,
 	}
 	return b, nil
 }
@@ -51,12 +68,19 @@ func (b *Bubble) SetBorderColor(c color.Color) {
 	b.styles.infoStyle = b.styles.infoStyle.BorderForeground(c)
 }
 
+// GetInputJSON returns the input that is kept, which starts at Base.
 func (b Bubble) GetInputJSON() []byte {
 	return b.inputJSON
 }
 
-func (b Bubble) GetHighlightedInputJSON() []byte {
-	return b.highlightedJSON.Bytes()
+// Base is the offset of GetInputJSON in all the input read so far.
+func (b Bubble) Base() int {
+	return b.base
+}
+
+// End is the offset just past the input read so far.
+func (b Bubble) End() int {
+	return b.base + len(b.inputJSON)
 }
 
 func (b *Bubble) SetSize(width, height int) {
@@ -74,68 +98,166 @@ func (b *Bubble) SetSize(width, height int) {
 func (b Bubble) View() string {
 	scrollPercent := fmt.Sprintf("%3.f%%", b.viewport.ScrollPercent()*100)
 
-	info := b.styles.infoStyle.Render(fmt.Sprintf("%s | %s", lipgloss.NewStyle().Italic(true).Render(b.filename), scrollPercent))
+	info := b.styles.infoStyle.Render(fmt.Sprintf("%s | %s", lipgloss.NewStyle().Italic(true).Render(b.label()), scrollPercent))
 	footer := lipgloss.PlaceHorizontal(b.viewport.Width(), lipgloss.Right, info)
 	content := lipgloss.JoinVertical(lipgloss.Left, b.viewport.View(), footer)
 
 	return b.styles.containerStyle.Render(content)
 }
 
-func (b *Bubble) SetContent(content string) {
-	formattedContent := lipgloss.NewStyle().Width(b.viewport.Width() - 3).Render(content)
-	b.viewport.SetContent(formattedContent)
+// label names the input, and says how many lines were dropped or skipped.
+func (b Bubble) label() string {
+	var notes []string
+	if b.dropped {
+		notes = append(notes, fmt.Sprintf("last %d lines", b.records))
+	}
+	if b.skipped > 0 {
+		notes = append(notes, fmt.Sprintf("%d skipped", b.skipped))
+	}
+	if notes == nil {
+		return b.filename
+	}
+	return fmt.Sprintf("%s (%s)", b.filename, strings.Join(notes, ", "))
 }
 
-// ReadyMsg signals that the inputdata Bubble has loaded the user's data
-// into the viewport
-type ReadyMsg struct{}
-
-// setPrettifiedContentMsg contains the input data prettified
-type setPrettifiedContentMsg struct {
-	Content *bytes.Buffer
+// ContentMsg carries highlighted input to add to the panel with AddContent.
+type ContentMsg struct {
+	Parts []Part
 }
 
-// prettifyContentCmd sends the initial prettified content to the provided channel.
-//
-// Prettifying the input data can be an expensive operation particularly for large inputs, so it is performed here and
-// sent through the channel to ensure the prettified data is available without blocking other operations.
-func (b Bubble) prettifyContentCmd(sub chan setPrettifiedContentMsg, isJSONLines bool) tea.Cmd {
+// Part is highlighted input, and the size of the input it shows. Old input
+// is dropped a whole part at a time.
+type Part struct {
+	Content        *bytes.Buffer
+	Bytes, Records int
+}
+
+// Append adds data to the input and returns a command that highlights just
+// that data, off the UI goroutine, as a ContentMsg. NDJSON lines that aren't
+// JSON are left out and counted, lines beyond maxLines are dropped from the
+// start of data, and the rest is split into parts
+// of a tenth of maxLines, so dropping old parts keeps at least 90% of it.
+func (b *Bubble) Append(data []byte, isJSONLines bool) tea.Cmd {
+	partLines := 0
+	if isJSONLines {
+		var skipped int
+		data, skipped = utils.JSONLines(data)
+		b.skipped += skipped
+		data = b.capLines(data)
+		partLines = (b.maxLines + 9) / 10
+	}
+	start := len(b.inputJSON)
+	b.inputJSON = append(b.inputJSON, data...)
+	data = b.inputJSON[start:]
+	style, indent := b.theme.ChromaStyle, b.indent
 	return func() tea.Msg {
-		prettifiedData, _ := utils.Prettify(b.inputJSON, b.theme.ChromaStyle, isJSONLines, b.indent)
-		sub <- setPrettifiedContentMsg{Content: prettifiedData}
-		return nil
+		var msg ContentMsg
+		for _, p := range splitLines(data, partLines) {
+			content, _ := utils.Prettify(p, style, isJSONLines, indent)
+			msg.Parts = append(msg.Parts, Part{content, len(p), countLines(p)})
+		}
+		return msg
 	}
 }
 
-// A command that waits for a setPrettifiedContentMsg on a channel.
-func waitForPrettifiedContent(sub chan setPrettifiedContentMsg) tea.Cmd {
-	return func() tea.Msg {
-		return setPrettifiedContentMsg(<-sub)
+// splitLines splits data into pieces of n lines; 0 doesn't split it.
+func splitLines(data []byte, n int) [][]byte {
+	var parts [][]byte
+	start, end, count := 0, 0, 0
+	for line := range bytes.Lines(data) {
+		end, count = end+len(line), count+1
+		if count == n {
+			parts, start, count = append(parts, data[start:end]), end, 0
+		}
+	}
+	if start < len(data) || len(parts) == 0 {
+		parts = append(parts, data[start:])
+	}
+	return parts
+}
+
+// capLines returns the last maxLines lines of data.
+func (b *Bubble) capLines(data []byte) []byte {
+	if b.maxLines == 0 {
+		return data
+	}
+	kept := lastLines(data, b.maxLines)
+	b.dropped = b.dropped || len(kept) < len(data)
+	return kept
+}
+
+// countLines counts the lines in data, including a last one without a
+// newline.
+func countLines(data []byte) int {
+	n := bytes.Count(data, []byte("\n"))
+	if len(data) > 0 && data[len(data)-1] != '\n' {
+		n++
+	}
+	return n
+}
+
+// lastLines returns the last n lines of data.
+func lastLines(data []byte, n int) []byte {
+	i := len(bytes.TrimSuffix(data, []byte("\n")))
+	for ; n > 0; n-- {
+		if i = bytes.LastIndexByte(data[:i], '\n'); i < 0 {
+			return data
+		}
+	}
+	return data[i+1:]
+}
+
+// Follow jumps to the bottom and keeps following new input until the user
+// scrolls up.
+func (b *Bubble) Follow() {
+	b.viewport.GotoBottom()
+	b.follow = true
+}
+
+// Loading shows "Loading..." until the first content is added.
+func (b *Bubble) Loading() {
+	if b.lines == nil {
+		b.viewport.SetContent("Loading...")
 	}
 }
 
-func (b Bubble) Init(isJSONLines bool) tea.Cmd {
-	return tea.Batch(
-		b.prettifyContentCmd(b.setInitialContentSub, isJSONLines),
-		waitForPrettifiedContent(b.setInitialContentSub))
+// AddContent shows highlighted input after what the panel already shows,
+// wrapping only the new content.
+// ponytail: the viewport still measures every line's width on each update;
+// that grows with the input, so a very long stream redraws more slowly.
+func (b *Bubble) AddContent(msg ContentMsg) {
+	for _, p := range msg.Parts {
+		before := len(b.lines)
+		if p.Content != nil && p.Content.Len() > 0 {
+			b.lines = utils.AppendWrapped(b.lines, p.Content.String(), b.viewport.Width()-3)
+		}
+		b.segments = append(b.segments, segment{p.Bytes, p.Records, len(b.lines) - before})
+		b.records += p.Records
+	}
+	offset := b.viewport.YOffset() - b.trim()
+	b.viewport.SetContentLines(b.lines)
+	b.viewport.SetYOffset(offset)
+	if b.follow {
+		b.viewport.GotoBottom()
+	}
+}
+
+// trim drops the oldest parts of input while more than maxLines NDJSON
+// lines are kept, and returns how many panel lines it dropped.
+func (b *Bubble) trim() int {
+	dropped := 0
+	for b.maxLines > 0 && b.records > b.maxLines && len(b.segments) > 1 {
+		s := b.segments[0]
+		b.segments = b.segments[1:]
+		b.inputJSON, b.lines = b.inputJSON[s.bytes:], b.lines[s.lines:]
+		b.base, b.records, dropped = b.base+s.bytes, b.records-s.records, dropped+s.lines
+		b.dropped = true
+	}
+	return dropped
 }
 
 func (b Bubble) Update(msg tea.Msg) (Bubble, tea.Cmd) {
-	var (
-		cmd  tea.Cmd
-		cmds []tea.Cmd
-	)
-
-	if msg, ok := msg.(setPrettifiedContentMsg); ok {
-		b.highlightedJSON = msg.Content
-		b.SetContent(msg.Content.String())
-		return b, func() tea.Msg {
-			return ReadyMsg{}
-		}
-	}
-
-	b.viewport, cmd = b.viewport.Update(msg)
-	cmds = append(cmds, cmd)
-
-	return b, tea.Batch(cmds...)
+	var cmd tea.Cmd
+	cmd, b.follow = utils.Scroll(&b.viewport, msg, b.follow)
+	return b, cmd
 }

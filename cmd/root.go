@@ -3,7 +3,9 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -72,52 +74,33 @@ You can provide the input JSON or NDJSON either through a file or via standard i
 		viper.SetDefault(configKeysName.mouse, true)
 		mouse := viper.GetBool(configKeysName.mouse)
 
-		if isInputFromPipe() {
-			stdin, err := streamToBytes(os.Stdin)
+		// maxLines bounds memory for long NDJSON streams on stdin by keeping
+		// only the newest lines. The flag takes precedence over the config file.
+		if !cmd.Flags().Changed(flagsName.maxLines) && viper.IsSet(configKeysName.maxLines) {
+			flags.maxLines = viper.GetInt(configKeysName.maxLines)
+		}
+		if flags.maxLines < 0 {
+			return errors.New("max-lines must be 0 or more")
+		}
+
+		// Input is read in the background, so the UI opens at once and
+		// NDJSON streams like `tail -f app.log | jqp` show lines as they arrive.
+		input, name := io.Reader(os.Stdin), "STDIN"
+		if !isInputFromPipe() {
+			file, err := getFile()
 			if err != nil {
 				return err
 			}
-			bubble, err := jqplayground.New(stdin, "STDIN", query, jqtheme, indent, mouse)
-			if err != nil {
-				return err
-			}
-			p := tea.NewProgram(bubble)
-			m, err := p.Run()
-			if err != nil {
-				return err
-			}
-			if m, ok := m.(jqplayground.Bubble); ok && m.ExitMessage != "" {
-				return errors.New(m.ExitMessage)
-			}
-			return nil
+			defer file.Close()
+			// A file opened with -f is always shown in full.
+			input, name, flags.maxLines = file, filepath.Base(flags.filepath), 0
 		}
 
-		// get the file
-		file, e := getFile()
-		if e != nil {
-			return e
-		}
-		defer file.Close()
-
-		// read the file
-		data, err := os.ReadFile(flags.filepath)
+		bubble, err := jqplayground.New(input, name, query, jqtheme, indent, flags.maxLines, mouse)
 		if err != nil {
 			return err
 		}
-
-		// get file info so we can get the filename
-		fi, err := os.Stat(flags.filepath)
-		if err != nil {
-			return err
-		}
-
-		bubble, err := jqplayground.New(data, fi.Name(), query, jqtheme, indent, mouse)
-		if err != nil {
-			return err
-		}
-		p := tea.NewProgram(bubble)
-
-		m, err := p.Run()
+		m, err := tea.NewProgram(bubble).Run()
 		if err != nil {
 			return err
 		}
@@ -163,11 +146,13 @@ func initConfig() {
 
 var flags struct {
 	filepath, theme string
+	maxLines        int
 }
 
 var flagsName = struct {
-	file, fileShort, theme, themeShort string
+	file, fileShort, theme, themeShort, maxLines string
 }{
+	maxLines:   "max-lines",
 	file:       "file",
 	fileShort:  "f",
 	theme:      "theme",
@@ -180,7 +165,9 @@ var configKeysName = struct {
 	styleOverrides string
 	indent         string
 	mouse          string
+	maxLines       string
 }{
+	maxLines:       "maxLines",
 	themeName:      "theme.name",
 	themeOverrides: "theme.chromaStyleOverrides",
 	styleOverrides: "theme.styleOverrides",
@@ -206,6 +193,11 @@ func Execute() error {
 		flagsName.theme,
 		flagsName.themeShort,
 		"", "jqp theme")
+
+	rootCmd.Flags().IntVar(
+		&flags.maxLines,
+		flagsName.maxLines,
+		100_000, "keep at most this many NDJSON lines from stdin, dropping the oldest (0 keeps all)")
 
 	return rootCmd.Execute()
 }

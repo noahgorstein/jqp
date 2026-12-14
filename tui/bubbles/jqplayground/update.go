@@ -55,16 +55,16 @@ func (b *Bubble) resizeBubbles() {
 //nolint:revive // don't see a more elegant way to reduce complexity here since types can't be keys in a map
 func (b *Bubble) handleMessage(msg tea.Msg, cmds *[]tea.Cmd) {
 	switch msg := msg.(type) {
-	case setupMsg:
-		b.isJSONLines = msg.isJSONLines
+	case inputMsg:
+		b.handleInput(msg, cmds)
+	case inputdata.ContentMsg:
+		b.handleContent(msg, cmds)
 	case tea.WindowSizeMsg:
 		b.handleWindowSizeMsg(msg)
 	case tea.KeyPressMsg:
 		b.handleKeyMsg(msg, cmds)
 	case tea.MouseClickMsg:
 		b.handleClick(msg)
-	case initialQueryMsg:
-		b.executeQuery(cmds)
 	case queryResultMsg:
 		b.handleQueryResultMsg(msg, cmds)
 	case writeToFileMsg:
@@ -75,19 +75,51 @@ func (b *Bubble) handleMessage(msg tea.Msg, cmds *[]tea.Cmd) {
 		b.handleCopyQueryToClipboardMsg(cmds)
 	case errorMsg:
 		b.handleErrorMsg(msg, cmds)
-	case invalidInputMsg:
-		b.handleInvalidInput(cmds)
-	case inputdata.ReadyMsg:
-		b.state = state.Query
 	}
 }
 
+// handleQueryResultMsg shows the results of the latest query run. A new
+// query that fails leaves the shown results, and the query that keeps them
+// up to date, as they were. NDJSON lines the query fails on are counted in
+// the output label; a new query also says why in the status bar.
 func (b *Bubble) handleQueryResultMsg(msg queryResultMsg, cmds *[]tea.Cmd) {
-	b.state = state.Query
-	b.output.ScrollToTop()
+	if msg.gen != b.gen {
+		return
+	}
+	b.cancel = nil
+	defer b.catchUp(cmds)
+	if msg.err != nil {
+		if msg.from > 0 {
+			b.queriedTo = msg.to
+		}
+		b.handleErrorMsg(errorMsg{error: msg.err}, cmds)
+		return
+	}
+	b.query, b.queriedTo = msg.query, msg.to
+	defer b.dropOldResults()
+	// Results for new lines are added without moving focus or scrolling.
+	if msg.from > 0 {
+		b.results = append(b.results, msg.rawResults...)
+		b.output.AppendContent(msg.highlightedResults)
+		b.output.AddFailed(msg.failed)
+		b.resultChunks = append(b.resultChunks, resultChunk{msg.to, len(msg.rawResults)})
+		return
+	}
+	b.results = []byte(msg.rawResults)
 	b.output.SetContent(msg.highlightedResults)
-	b.results = msg.rawResults
-	*cmds = append(*cmds, b.statusbar.NewStatusMessage("Successfully executed query.", true))
+	b.output.AddFailed(msg.failed)
+	b.resultChunks = []resultChunk{{msg.to, len(msg.rawResults)}}
+	b.state = state.Query
+	b.scrollNewResults()
+	*cmds = append(*cmds, b.queryStatus(msg))
+}
+
+// queryStatus says a new query ran, or why it failed on some lines.
+func (b *Bubble) queryStatus(msg queryResultMsg) tea.Cmd {
+	if msg.failed > 0 {
+		return b.statusbar.NewStatusMessage(fmt.Sprintf("Query failed on %d lines, first: %v", msg.failed, msg.lineErr), false)
+	}
+	return b.statusbar.NewStatusMessage("Successfully executed query.", true)
 }
 
 func (b *Bubble) handleWriteToFileMsg(_ writeToFileMsg, cmds *[]tea.Cmd) {
@@ -117,7 +149,7 @@ func (b *Bubble) handleWindowSizeMsg(msg tea.WindowSizeMsg) {
 	b.height = msg.Height
 	b.resizeBubbles()
 	// Re-render the output content to reflow text for the new window dimensions
-	b.output.SetContent(b.output.GetContent())
+	b.output.Reflow()
 }
 
 func (b *Bubble) handleKeyMsg(msg tea.KeyPressMsg, cmds *[]tea.Cmd) {
@@ -148,6 +180,9 @@ func (b *Bubble) handleCtrlC(cmds *[]tea.Cmd) {
 	if b.cancel != nil {
 		b.cancel()
 		b.cancel = nil
+		b.gen++
+		// The canceled query may have replaced a run for new lines.
+		b.catchUp(cmds)
 	}
 	b.state = state.Query
 }
@@ -220,12 +255,52 @@ func (b *Bubble) handleEsc() {
 	}
 }
 
+// scrollNewResults shows the end of a new query's results while input is
+// still streaming, and the start otherwise.
+func (b *Bubble) scrollNewResults() {
+	if b.live && !b.inputDone {
+		b.output.Follow()
+		return
+	}
+	b.output.ScrollToTop()
+}
+
 func (b *Bubble) executeQuery(cmds *[]tea.Cmd) {
+	query := b.queryinput.GetInputValue()
 	b.queryinput.RotateHistory()
 	b.state = state.Running
+	b.runQuery(cmds, query, 0)
+}
+
+// dropOldResults drops results whose input lines were all dropped.
+func (b *Bubble) dropOldResults() {
+	for len(b.resultChunks) > 0 && b.resultChunks[0].to <= b.inputdata.Base() {
+		b.results = b.results[b.resultChunks[0].raw:]
+		b.resultChunks = b.resultChunks[1:]
+		b.output.DropFirst()
+	}
+}
+
+// catchUp runs the shown results' query on NDJSON lines read since they were
+// made. While a query runs it waits: that query's result calls it again.
+func (b *Bubble) catchUp(cmds *[]tea.Cmd) {
+	if b.cancel == nil && b.query != "" && b.isJSONLines && b.queriedTo < b.inputdata.End() {
+		b.runQuery(cmds, b.query, b.queriedTo)
+	}
+}
+
+// runQuery cancels any query still running, so an older result can't
+// replace a newer one, and starts query on the input from byte offset from
+// on. NDJSON lines are queried one by one, so results for new
+// lines can be added to the ones already shown.
+func (b *Bubble) runQuery(cmds *[]tea.Cmd, query string, from int) {
+	if b.cancel != nil {
+		b.cancel()
+	}
+	b.gen++
 	var ctx context.Context
 	ctx, b.cancel = context.WithCancel(context.Background())
-	*cmds = append(*cmds, b.executeQueryCommand(ctx))
+	*cmds = append(*cmds, b.executeQueryCommand(ctx, query, from))
 }
 
 func (b *Bubble) handleEnter(cmds *[]tea.Cmd) {
@@ -256,7 +331,7 @@ func (b *Bubble) handleCtrlT() {
 	b.help.SetInputPanelVisibility(b.showInputPanel)
 	b.resizeBubbles()
 	// Re-render the output content to reflow text for the new panel width
-	b.output.SetContent(b.output.GetContent())
+	b.output.Reflow()
 }
 
 func (b *Bubble) updateState(prevState state.State, cmds *[]tea.Cmd) {

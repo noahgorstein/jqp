@@ -9,15 +9,26 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/noahgorstein/jqp/tui/theme"
+	"github.com/noahgorstein/jqp/tui/utils"
 )
 
 type Bubble struct {
 	Ready    bool
 	Styles   Styles
 	viewport viewport.Model
-	content  string
-	height   int
-	width    int
+	chunks   []chunk
+	lines    []string
+	follow   bool
+	// failed counts input lines the query failed on, shown in the label.
+	failed int
+	height int
+	width  int
+}
+
+// chunk is content added at once, and how many lines it takes in the panel.
+type chunk struct {
+	content string
+	lines   int
 }
 
 func New(jqtheme theme.Theme) Bubble {
@@ -28,7 +39,6 @@ func New(jqtheme theme.Theme) Bubble {
 	b := Bubble{
 		Styles:   styles,
 		viewport: v,
-		content:  "",
 	}
 	return b
 }
@@ -50,25 +60,81 @@ func (b *Bubble) SetSize(width, height int) {
 	b.viewport.SetHeight(height - b.Styles.containerStyle.GetVerticalFrameSize() - 3)
 }
 
-func (b *Bubble) GetContent() string {
-	return b.content
+// Reflow wraps the content again, for a new panel width.
+func (b *Bubble) Reflow() {
+	b.lines = nil
+	for i, c := range b.chunks {
+		before := len(b.lines)
+		b.lines = utils.AppendWrapped(b.lines, c.content, b.viewport.Width()-1)
+		b.chunks[i].lines = len(b.lines) - before
+	}
+	b.show(0)
 }
 
 func (b *Bubble) SetContent(content string) {
-	b.content = content
-	wrappedContent := lipgloss.NewStyle().Width(b.viewport.Width() - 1).Render(content)
+	b.chunks, b.lines, b.failed = nil, nil, 0
+	b.AppendContent(content)
+}
 
-	b.viewport.SetContent(wrappedContent)
+// AppendContent adds content after what the panel shows, wrapping only the
+// new content.
+func (b *Bubble) AppendContent(content string) {
+	before := len(b.lines)
+	if content != "" || b.lines == nil {
+		b.lines = utils.AppendWrapped(b.lines, content, b.viewport.Width()-1)
+	}
+	b.chunks = append(b.chunks, chunk{content, len(b.lines) - before})
+	b.show(0)
+}
+
+// DropFirst drops the content added first, by SetContent or AppendContent.
+// The view stays on the same lines unless they are dropped.
+func (b *Bubble) DropFirst() {
+	if len(b.chunks) == 0 {
+		return
+	}
+	dropped := b.chunks[0].lines
+	b.chunks, b.lines = b.chunks[1:], b.lines[dropped:]
+	b.show(dropped)
+}
+
+// show gives the viewport the current lines, keeping the view on the same
+// lines after dropped lines above them are removed.
+func (b *Bubble) show(dropped int) {
+	offset := b.viewport.YOffset() - dropped
+	b.viewport.SetContentLines(b.lines)
+	b.viewport.SetYOffset(offset)
+	if b.follow {
+		b.viewport.GotoBottom()
+	}
+}
+
+// Follow jumps to the bottom and keeps following new content until the
+// user scrolls up.
+func (b *Bubble) Follow() {
+	b.viewport.GotoBottom()
+	b.follow = true
 }
 
 func (b *Bubble) ScrollToTop() {
 	b.viewport.GotoTop()
+	b.follow = false
+}
+
+// AddFailed adds n input lines the query failed on to the count in the
+// label, until the next SetContent.
+func (b *Bubble) AddFailed(n int) {
+	b.failed += n
 }
 
 func (b Bubble) View() string {
 	scrollPercent := fmt.Sprintf("%3.f%%", b.viewport.ScrollPercent()*100)
 
-	info := b.Styles.infoStyle.Render(fmt.Sprintf("%s | %s", lipgloss.NewStyle().Italic(true).Render("output"), scrollPercent))
+	label := "output"
+	if b.failed > 0 {
+		label = fmt.Sprintf("output (%d failed)", b.failed)
+	}
+	info := b.Styles.infoStyle.Render(fmt.Sprintf("%s | %s", lipgloss.NewStyle().Italic(true).Render(label), scrollPercent))
 	footer := lipgloss.PlaceHorizontal(b.viewport.Width(), lipgloss.Right, info)
 	content := lipgloss.JoinVertical(lipgloss.Left, b.viewport.View(), footer)
 
@@ -80,13 +146,7 @@ func (Bubble) Init() tea.Cmd {
 }
 
 func (b Bubble) Update(msg tea.Msg) (Bubble, tea.Cmd) {
-	var (
-		cmd  tea.Cmd
-		cmds []tea.Cmd
-	)
-
-	b.viewport, cmd = b.viewport.Update(msg)
-	cmds = append(cmds, cmd)
-
-	return b, tea.Batch(cmds...)
+	var cmd tea.Cmd
+	cmd, b.follow = utils.Scroll(&b.viewport, msg, b.follow)
+	return b, cmd
 }

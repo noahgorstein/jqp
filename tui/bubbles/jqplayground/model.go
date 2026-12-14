@@ -1,6 +1,7 @@
 package jqplayground
 
 import (
+	"io"
 	"os"
 	"time"
 
@@ -29,7 +30,8 @@ type Bubble struct {
 	help             help.Bubble
 	statusbar        statusbar.Bubble
 	fileselector     fileselector.Bubble
-	results          string
+	results          []byte
+	resultChunks     []resultChunk
 	cancel           func()
 	theme            theme.Theme
 	indent           int
@@ -37,9 +39,24 @@ type Bubble struct {
 	ExitMessage      string
 	isJSONLines      bool
 	showInputPanel   bool
+	input            io.Reader
+	chunks           chan []byte
+	pending          []byte
+	inputDone        bool
+	live             bool
+	// query is the query whose results are shown, and queriedTo the input
+	// offset they cover up to; new NDJSON lines past it get the same query.
+	query     string
+	queriedTo int
+	// gen numbers query runs; only the latest run's results are used.
+	gen int
+	// scan decides the input's format.
+	scan formatScan
 }
 
-func New(inputJSON []byte, filename string, query string, jqtheme theme.Theme, indent int, mouse bool) (Bubble, error) {
+// New returns a playground that reads input in the background. maxLines caps
+// how many NDJSON lines are kept, dropping the oldest; 0 keeps them all.
+func New(input io.Reader, filename string, query string, jqtheme theme.Theme, indent, maxLines int, mouse bool) (Bubble, error) {
 	workingDirectory, err := os.Getwd()
 	if err != nil {
 		return Bubble{}, err
@@ -51,7 +68,7 @@ func New(inputJSON []byte, filename string, query string, jqtheme theme.Theme, i
 
 	fs.SetInput(workingDirectory)
 
-	inputData, err := inputdata.New(inputJSON, filename, jqtheme, indent)
+	inputData, err := inputdata.New(filename, jqtheme, indent, maxLines)
 	if err != nil {
 		return Bubble{}, err
 	}
@@ -73,6 +90,8 @@ func New(inputJSON []byte, filename string, query string, jqtheme theme.Theme, i
 		indent:           indent,
 		mouse:            mouse,
 		showInputPanel:   true,
+		input:            input,
+		chunks:           make(chan []byte),
 	}
 	return b, nil
 }

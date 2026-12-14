@@ -1,11 +1,11 @@
 package jqplayground
 
 import (
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/noahgorstein/jqp/tui/bubbles/inputdata"
 	"github.com/noahgorstein/jqp/tui/bubbles/state"
 	"github.com/noahgorstein/jqp/tui/theme"
 )
@@ -23,12 +23,13 @@ func update(t *testing.T, b Bubble, msg tea.Msg) Bubble {
 // newReady returns an 80x24 playground whose input has finished loading.
 func newReady(t *testing.T, mouse bool) Bubble {
 	t.Helper()
-	b, err := New([]byte(`{"a":1}`), "STDIN", "", theme.Theme{}, 0, mouse)
+	b, err := New(strings.NewReader(""), "STDIN", "", theme.Theme{}, 0, 0, mouse)
 	if err != nil {
 		t.Fatal(err)
 	}
 	b = update(t, b, tea.WindowSizeMsg{Width: 80, Height: 24})
-	return update(t, b, inputdata.ReadyMsg{})
+	b = update(t, b, inputMsg{data: []byte(`{"a":1}`), eof: true})
+	return update(t, b, content(nil, 0))
 }
 
 func TestMouseSetting(t *testing.T) {

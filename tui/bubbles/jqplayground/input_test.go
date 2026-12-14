@@ -1,0 +1,215 @@
+package jqplayground
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/noahgorstein/jqp/tui/bubbles/inputdata"
+	"github.com/noahgorstein/jqp/tui/bubbles/state"
+	"github.com/noahgorstein/jqp/tui/theme"
+)
+
+func newLoading(t *testing.T) Bubble {
+	t.Helper()
+	b, err := New(strings.NewReader(""), "STDIN", "", theme.Theme{}, 0, 0, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return update(t, b, tea.WindowSizeMsg{Width: 80, Height: 24})
+}
+
+func shown(b Bubble) string { return string(b.inputdata.GetInputJSON()) }
+
+func TestNDJSONStreamsCompleteLines(t *testing.T) {
+	b := newLoading(t)
+	b = update(t, b, inputMsg{data: []byte("{\"a\":1}\n{\"b\"")})
+	if got := shown(b); got != "{\"a\":1}\n" || !b.isJSONLines {
+		t.Fatalf("after first batch: input %q, NDJSON %v; want the complete line as NDJSON", got, b.isJSONLines)
+	}
+	b = update(t, b, inputMsg{data: []byte(":2}\n")})
+	if got := shown(b); got != "{\"a\":1}\n{\"b\":2}\n" {
+		t.Fatalf("after second batch: input %q", got)
+	}
+	b = update(t, b, inputMsg{data: []byte(`{"c":3}`), eof: true})
+	if got := shown(b); got != "{\"a\":1}\n{\"b\":2}\n{\"c\":3}\n" {
+		t.Fatalf("at end: input %q, want the last line, without a newline, too", got)
+	}
+}
+
+func TestWaitingThenLoading(t *testing.T) {
+	b := newLoading(t)
+	if !strings.Contains(b.inputdata.View(), "Waiting for input...") {
+		t.Fatal("before any input: want the input panel to say it is waiting")
+	}
+	b = update(t, b, inputMsg{data: []byte("{\n")})
+	if !strings.Contains(b.inputdata.View(), "Loading...") {
+		t.Fatal("after input that cannot be shown yet: want Loading...")
+	}
+}
+
+func TestPrettyJSONWaitsForEnd(t *testing.T) {
+	b := newLoading(t)
+	b = update(t, b, inputMsg{data: []byte("{\n  \"a\": 1\n")})
+	if got := shown(b); got != "" {
+		t.Fatalf("before end: input %q, want nothing shown yet", got)
+	}
+	b = update(t, b, inputMsg{data: []byte("}\n"), eof: true})
+	if got := shown(b); got != "{\n  \"a\": 1\n}\n" || b.isJSONLines {
+		t.Fatalf("at end: input %q, NDJSON %v; want the whole document as JSON", got, b.isJSONLines)
+	}
+}
+
+func TestInvalidInputExits(t *testing.T) {
+	b := newLoading(t)
+	b = update(t, b, inputMsg{data: []byte("not json\n"), eof: true})
+	if b.ExitMessage == "" {
+		t.Fatal("want an exit message for invalid input")
+	}
+}
+
+func TestNewLineResultsAppendAndKeepFocus(t *testing.T) {
+	b := newReady(t, true)
+	b.results = []byte("1\n")
+	b.state = state.Input
+	b = update(t, b, queryResultMsg{rawResults: "2\n", from: 8, to: 16})
+	if b.state != state.Input || string(b.results) != "1\n2\n" || b.queriedTo != 16 {
+		t.Fatalf("state %v, results %q, queried to %d; want focus kept, results appended, 16", b.state, b.results, b.queriedTo)
+	}
+}
+
+func TestCatchUpQueriesOnlyNewLines(t *testing.T) {
+	b := newLoading(t)
+	b = update(t, b, inputMsg{data: []byte("{\"a\":1}\n")})
+	b.query, b.queriedTo, b.state = ".a", 8, state.Query
+	b = update(t, b, inputMsg{data: []byte("{\"a\":2}\n")})
+	var cmds []tea.Cmd
+	b.catchUp(&cmds)
+	if len(cmds) != 1 {
+		t.Fatalf("got %d commands, want one query for the new line", len(cmds))
+	}
+	got, ok := cmds[0]().(queryResultMsg)
+	if !ok {
+		t.Fatal("want a query result")
+	}
+	got.highlightedResults = ""
+	if want := (queryResultMsg{rawResults: "2\n", query: ".a", from: 8, to: 16, gen: b.gen}); got != want {
+		t.Fatalf("got %+v, want %+v: results for the new line only", got, want)
+	}
+}
+
+// content is the highlighted input for data, as Append returns it.
+func content(data []byte, records int) inputdata.ContentMsg {
+	return inputdata.ContentMsg{Parts: []inputdata.Part{{Content: bytes.NewBuffer(data), Bytes: len(data), Records: records}}}
+}
+
+// lines returns n NDJSON lines.
+func lines(n int) []byte {
+	return bytes.Repeat([]byte("{\"a\":1}\n"), n)
+}
+
+func TestLiveStreamFollows(t *testing.T) {
+	b := newLoading(t)
+	b = update(t, b, inputMsg{data: lines(100)})
+	b = update(t, b, content(lines(100), 100))
+	if b.live || strings.Contains(b.inputdata.View(), "100%") {
+		t.Fatal("input that arrived without a pause: want it shown from the top")
+	}
+	b = update(t, b, inputMsg{data: lines(1), idle: true})
+	b = update(t, b, content(lines(1), 1))
+	if !b.live || !strings.Contains(b.inputdata.View(), "100%") {
+		t.Fatal("input after a pause: want the input panel following at the bottom")
+	}
+}
+
+func TestResultsDroppedWithTheirInput(t *testing.T) {
+	b, err := New(strings.NewReader(""), "STDIN", "", theme.Theme{}, 0, 2, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b = update(t, b, tea.WindowSizeMsg{Width: 80, Height: 24})
+	batch := lines(2)
+	for i, want := range []string{"r1\n", "r2\n"} {
+		b = update(t, b, inputMsg{data: batch})
+		b = update(t, b, content(batch, 2))
+		b = update(t, b, queryResultMsg{rawResults: want, from: i * len(batch), to: (i + 1) * len(batch)})
+		if string(b.results) != want {
+			t.Fatalf("batch %d: results %q, want %q, with results for dropped input gone", i+1, b.results, want)
+		}
+	}
+}
+
+func TestSkipsLinesThatArentJSON(t *testing.T) {
+	b := newLoading(t)
+	b = update(t, b, inputMsg{data: []byte("starting server\n{\"a\":1}\n")})
+	b = update(t, b, inputMsg{data: []byte("oops\n\n{\"a\":2}\n")})
+	if got := shown(b); got != "{\"a\":1}\n{\"a\":2}\n" || !strings.Contains(b.inputdata.View(), "(2 skipped)") {
+		t.Fatalf("input %q, panel:\n%s\nwant the JSON lines only, and 2 skipped in the label", got, b.inputdata.View())
+	}
+}
+
+func TestStaleResultsIgnored(t *testing.T) {
+	b := newReady(t, true)
+	b.results = []byte("old\n")
+	var cmds []tea.Cmd
+	b.runQuery(&cmds, ".a", 0)
+	b.handleCtrlC(&cmds)
+	b = update(t, b, queryResultMsg{rawResults: "canceled\n", gen: b.gen - 1})
+	if string(b.results) != "old\n" {
+		t.Fatalf("results %q; want a canceled query's results ignored", b.results)
+	}
+}
+
+func TestFailedQueryKeepsShownQuery(t *testing.T) {
+	b := newReady(t, true)
+	b.query, b.queriedTo, b.results = ".a", 8, []byte("1\n")
+	var cmds []tea.Cmd
+	b.runQuery(&cmds, ".[", 0)
+	b = update(t, b, queryResultMsg{query: ".[", err: errors.New("bad query"), gen: b.gen})
+	if b.query != ".a" || b.queriedTo != 8 || string(b.results) != "1\n" {
+		t.Fatalf("query %q to %d, results %q; want the shown results and their query kept", b.query, b.queriedTo, b.results)
+	}
+}
+
+func TestLongBannerThenJSONShows(t *testing.T) {
+	b := newLoading(t)
+	b = update(t, b, inputMsg{data: bytes.Repeat([]byte("banner\n"), 30)})
+	b = update(t, b, inputMsg{data: []byte("{\"a\":1}\n")})
+	if got := shown(b); got != "{\"a\":1}\n" {
+		t.Fatalf("input %q; want the first JSON line shown despite a long banner", got)
+	}
+}
+
+func TestPrettyJSONPrefixIsNotNDJSON(t *testing.T) {
+	b := newLoading(t)
+	b = update(t, b, inputMsg{data: []byte("{\n  \"tags\": [\n    \"a\",\n    \"b\"\n")})
+	if b.isJSONLines {
+		t.Fatal("part of a pretty-printed document: want it not taken for NDJSON")
+	}
+}
+
+func TestCtrlCResumesCatchUp(t *testing.T) {
+	b := newLoading(t)
+	b = update(t, b, inputMsg{data: []byte("{\"a\":1}\n{\"a\":2}\n")})
+	b.query, b.queriedTo, b.state = ".a", 8, state.Running
+	var cmds []tea.Cmd
+	b.runQuery(&cmds, ".b", 0)
+	cmds = nil
+	b.handleCtrlC(&cmds)
+	if len(cmds) != 1 || b.cancel == nil {
+		t.Fatalf("got %d commands; want the shown query run on the lines it hasn't covered", len(cmds))
+	}
+}
+
+func TestQueryGoesOnPastFailingLines(t *testing.T) {
+	data := []byte("{\"a\":{\"b\":2}}\n{\"a\":\"str\"}\n{\"a\":{\"b\":3}}\n")
+	results, err := executeQueryOnInput(context.Background(), ".a.b", data, true)
+	var failed *lineErrors
+	if results != "2\n3\n" || !errors.As(err, &failed) || failed.n != 1 {
+		t.Fatalf("results %q, err %v; want results from the good lines and 1 failed line", results, err)
+	}
+}
