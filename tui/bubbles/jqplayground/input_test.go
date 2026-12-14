@@ -381,3 +381,29 @@ func TestFastInputBatchIsCapped(t *testing.T) {
 		t.Fatalf("batch of %d bytes; want it to end once it reaches %d", len(msg.data), maxInputBatch)
 	}
 }
+
+func TestLongLineSkipped(t *testing.T) {
+	b := newLoading(t)
+	b = update(t, b, inputMsg{data: []byte("{\"a\":1}\n")})
+	chunk := bytes.Repeat([]byte("x"), maxLineBytes/2+1)
+	for range 3 {
+		b = update(t, b, inputMsg{data: chunk})
+	}
+	if len(b.pending) > maxLineBytes {
+		t.Fatalf("%d bytes held; want a line past %d bytes let go of", len(b.pending), maxLineBytes)
+	}
+	b = update(t, b, inputMsg{data: []byte("xx\n{\"b\":2}\n")})
+	if got := shown(b); got != "{\"a\":1}\n{\"b\":2}\n" || !strings.Contains(b.inputdata.View(), "1 skipped") {
+		t.Fatalf("input %q; want the long line skipped and the lines around it kept", got)
+	}
+}
+
+func TestTextAfterDocumentStartLetGo(t *testing.T) {
+	for _, start := range []string{"{\n", "{\n  \"port\": 80\n}\n"} {
+		b := newLoading(t)
+		b = update(t, b, inputMsg{data: []byte(start + strings.Repeat("not json\n", 2*noJSONAfter))})
+		if b.scan.document || len(b.pending) != 0 {
+			t.Fatalf("%q: document %v, %d bytes held; want text after it let go of", start, b.scan.document, len(b.pending))
+		}
+	}
+}

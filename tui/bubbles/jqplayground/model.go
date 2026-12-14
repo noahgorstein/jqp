@@ -44,8 +44,11 @@ type Bubble struct {
 	input          io.Reader
 	chunks         chan []byte
 	pending        []byte
-	inputDone      bool
-	live           bool
+	// inLongLine is set while the rest of an NDJSON line too long to keep
+	// is arriving, to be skipped.
+	inLongLine bool
+	inputDone  bool
+	live       bool
 	// query is the query whose results are shown, and queriedTo the input
 	// offset they cover up to; new NDJSON lines past it get the same query.
 	query     string
