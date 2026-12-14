@@ -364,3 +364,20 @@ func TestQueryStatusCountsKeptFailures(t *testing.T) {
 		t.Fatalf("status %q; want only the kept lines' failures counted", b.statusbar.View())
 	}
 }
+
+func TestFastInputBatchIsCapped(t *testing.T) {
+	chunks, done := make(chan []byte), make(chan struct{})
+	defer close(done)
+	go func() {
+		for {
+			select {
+			case chunks <- make([]byte, 64*1024):
+			case <-done:
+				return
+			}
+		}
+	}()
+	if msg := collectInput(nil, chunks); len(msg.data) > maxInputBatch+64*1024 {
+		t.Fatalf("batch of %d bytes; want it to end once it reaches %d", len(msg.data), maxInputBatch)
+	}
+}

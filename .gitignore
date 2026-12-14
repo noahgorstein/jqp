@@ -1,3 +1,4 @@
 jqp
 dist/
 debug.log
+*.test
