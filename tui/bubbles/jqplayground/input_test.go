@@ -222,11 +222,30 @@ func TestJSONAfterLinePrefixShows(t *testing.T) {
 	}
 }
 
-func TestNoJSONExits(t *testing.T) {
+func TestNoJSONWaitsWithoutHoldingIt(t *testing.T) {
+	for _, line := range []string{"plain text\n", "[pod/web-1/app] starting worker\n"} {
+		checkTextSkipped(t, line)
+	}
+}
+
+func checkTextSkipped(t *testing.T, line string) {
+	t.Helper()
 	b := newLoading(t)
-	b = update(t, b, inputMsg{data: bytes.Repeat([]byte("plain text\n"), noJSONAfter)})
-	if !strings.Contains(b.ExitMessage, "No JSON") {
-		t.Fatalf("exit message %q; want plain text to end the program", b.ExitMessage)
+	b = update(t, b, inputMsg{data: []byte(strings.Repeat(line, noJSONAfter))})
+	if b.ExitMessage != "" || len(b.pending) != 0 {
+		t.Fatalf("%q: exit %q, %d bytes held; want text let go of while waiting", line, b.ExitMessage, len(b.pending))
+	}
+	b = update(t, b, inputMsg{data: []byte(line + `{"a":1}` + "\n")})
+	if got := shown(b); got != `{"a":1}`+"\n" || !strings.Contains(b.inputdata.View(), "1001 skipped") {
+		t.Fatalf("%q: input %q; want the JSON shown and every text line counted as skipped", line, got)
+	}
+}
+
+func TestMostlyTextWithJSONShows(t *testing.T) {
+	b := newLoading(t)
+	b = update(t, b, inputMsg{data: []byte(strings.Repeat("one\ntwo\n{\"a\":1}\n", noJSONAfter/3+1))})
+	if !b.isJSONLines || b.ExitMessage != "" {
+		t.Fatalf("NDJSON %v, exit %q; want a stream with some JSON shown", b.isJSONLines, b.ExitMessage)
 	}
 }
 
@@ -235,14 +254,6 @@ func TestLongPrettyJSONWaits(t *testing.T) {
 	b = update(t, b, inputMsg{data: append([]byte("{\n"), bytes.Repeat([]byte("  \"a\": 1,\n"), 2*noJSONAfter)...)})
 	if b.ExitMessage != "" || b.isJSONLines {
 		t.Fatalf("exit %q, NDJSON %v; want a long pretty-printed document to wait for its end", b.ExitMessage, b.isJSONLines)
-	}
-}
-
-func TestNoJSONExitsForBracketedText(t *testing.T) {
-	b := newLoading(t)
-	b = update(t, b, inputMsg{data: bytes.Repeat([]byte("[pod/web-1/app] starting worker\n"), noJSONAfter)})
-	if !strings.Contains(b.ExitMessage, "No JSON") {
-		t.Fatalf("exit message %q; want text in brackets to end the program", b.ExitMessage)
 	}
 }
 

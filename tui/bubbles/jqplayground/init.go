@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"time"
 
@@ -108,7 +107,7 @@ func (b *Bubble) handleInput(msg inputMsg, cmds *[]tea.Cmd) {
 
 // detectFormat sets isJSONLines from the input so far and reports whether it
 // can be shown yet. Other input than NDJSON is shown at its end if it is one
-// JSON document, and ends the program if not, or sooner if it has no JSON.
+// JSON document, and ends the program if not.
 func (b *Bubble) detectFormat(ready []byte, eof bool, cmds *[]tea.Cmd) bool {
 	b.scan.add(ready[b.scan.scanned:])
 	b.isJSONLines = b.scan.isJSONLines(ready, eof)
@@ -119,21 +118,23 @@ func (b *Bubble) detectFormat(ready []byte, eof bool, cmds *[]tea.Cmd) bool {
 		b.handleInvalidInput(cmds, "Data is not valid JSON or NDJSON")
 		return false
 	}
-	b.waitForJSON(cmds)
+	b.skipText(ready)
+	b.keepReading(cmds)
 	return false
 }
 
-// waitForJSON reads more input, unless the input so far has no JSON.
-func (b *Bubble) waitForJSON(cmds *[]tea.Cmd) {
-	if b.scan.noJSON() {
-		b.handleInvalidInput(cmds, fmt.Sprintf("No JSON in the first %d lines of input", noJSONAfter))
+// skipText lets go of input with no JSON that can't start a JSON document,
+// counting its lines as skipped, so waiting for JSON doesn't fill memory.
+func (b *Bubble) skipText(ready []byte) {
+	if !b.scan.noJSON() {
 		return
 	}
-	b.keepReading(cmds)
+	b.inputdata.Skip(b.scan.before)
+	b.pending = bytes.Clone(b.pending[len(ready):])
+	b.scan = formatScan{started: true}
 }
 
-// noJSONAfter is how many lines of input without JSON end the program, so
-// a stream of plain text doesn't wait, and fill memory, forever.
+// noJSONAfter is how many lines of input are held while no JSON arrives.
 const noJSONAfter = 1000
 
 // formatScan counts the lines of input while its format is undecided,
@@ -178,19 +179,30 @@ func (s *formatScan) count(line, trimmed []byte) {
 
 // isJSONLines reports whether the input is NDJSON: from its first JSON line
 // on, at least half its lines are JSON, so a banner or a stray log line
-// doesn't stop a stream from showing. At the end of the input, one JSON
+// doesn't stop a stream from showing, or noJSONAfter lines have some JSON
+// and can't be a JSON document. At the end of the input, one JSON
 // document spread over lines is not NDJSON.
 func (s formatScan) isJSONLines(data []byte, eof bool) bool {
-	if eof && s.before+s.kept+s.skipped > 1 && utils.IsValidJSON(data) == nil {
+	if eof && s.lines() > 1 && utils.IsValidJSON(data) == nil {
 		return false
 	}
-	return s.found && s.kept >= s.skipped
+	return s.found && s.mostlyJSON()
 }
 
-// noJSON reports whether noJSONAfter lines of input aren't NDJSON, and
-// can't be the start of a JSON document.
+// mostlyJSON reports whether at least half the lines from the first JSON
+// line on are JSON, or enough lines arrived to stop waiting for that.
+func (s formatScan) mostlyJSON() bool { return s.kept >= s.skipped || s.waited() }
+
+func (s formatScan) lines() int { return s.before + s.kept + s.skipped }
+
+// waited reports whether noJSONAfter lines arrived that can't be the start
+// of a JSON document.
+func (s formatScan) waited() bool { return s.lines() >= noJSONAfter && !s.document }
+
+// noJSON reports whether noJSONAfter lines of input have no JSON, and can't
+// be the start of a JSON document.
 func (s formatScan) noJSON() bool {
-	return s.before+s.kept+s.skipped >= noJSONAfter && (!s.found || s.kept < s.skipped) && !s.document
+	return s.waited() && !s.found
 }
 
 // startsDocument reports whether line could be the first line of a JSON
