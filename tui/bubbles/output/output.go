@@ -71,7 +71,9 @@ func (b *Bubble) Reflow() {
 	b.lines = nil
 	for i, c := range b.chunks {
 		before := len(b.lines)
-		b.lines = utils.AppendWrapped(b.lines, c.content, b.wrapWidth)
+		if c.content != "" {
+			b.lines = utils.AppendWrapped(b.lines, c.content, b.wrapWidth)
+		}
 		b.chunks[i].lines = len(b.lines) - before
 	}
 	b.show(0)

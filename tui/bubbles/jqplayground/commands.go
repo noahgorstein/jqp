@@ -133,17 +133,21 @@ func processJSONLinesWithQuery(ctx context.Context, results *strings.Builder, qu
 }
 
 func executeQueryOnInput(ctx context.Context, queryString string, data []byte, isJSONLines bool) (string, error) {
-	var results strings.Builder
 	query, err := gojq.Parse(queryString)
 	if err != nil {
 		return "", err
 	}
+	return runQueryOnInput(ctx, query, data, isJSONLines)
+}
 
+// runQueryOnInput runs a parsed query on data.
+func runQueryOnInput(ctx context.Context, query *gojq.Query, data []byte, isJSONLines bool) (string, error) {
+	var results strings.Builder
 	processor := processJSONWithQuery
 	if isJSONLines {
 		processor = processJSONLinesWithQuery
 	}
-	err = processor(ctx, &results, query, data)
+	err := processor(ctx, &results, query, data)
 	var failed *lineErrors
 	if errors.As(err, &failed) {
 		return results.String(), err
@@ -175,8 +179,13 @@ func (b *Bubble) executeQueryCommand(ctx context.Context, query string, from int
 // run runs the message's query on each piece of input in turn, until one
 // fails the query. It reports false if the query was canceled.
 func (m *queryResultMsg) run(ctx context.Context, pieces []inputPiece, isJSONLines bool, style *chroma.Style, indent int) bool {
+	query, err := gojq.Parse(m.query)
+	if err != nil {
+		m.err = err
+		return true
+	}
 	for _, p := range pieces {
-		results, err := executeQueryOnInput(ctx, m.query, p.data, isJSONLines)
+		results, err := runQueryOnInput(ctx, query, p.data, isJSONLines)
 		if ctx.Err() != nil {
 			return false
 		}

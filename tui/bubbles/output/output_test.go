@@ -58,4 +58,9 @@ func TestEmptyChunkAddsNoLine(t *testing.T) {
 	if len(b.lines) != 1 || b.lines[0] != "a" || len(b.chunks) != 2 {
 		t.Fatalf("lines %q, %d chunks; want just the line a, and both chunks", b.lines, len(b.chunks))
 	}
+	b.SetSize(60, 10)
+	b.Reflow()
+	if len(b.lines) != 1 {
+		t.Fatalf("lines %q after reflow; want the empty chunk still to add no line", b.lines)
+	}
 }

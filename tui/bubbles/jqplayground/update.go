@@ -96,18 +96,25 @@ func (b *Bubble) handleQueryResultMsg(msg queryResultMsg, cmds *[]tea.Cmd) {
 		return
 	}
 	b.query, b.queriedTo = msg.query, msg.to
-	defer b.dropOldResults()
+	b.showResults(msg)
 	// Results for new lines are added without moving focus or scrolling.
 	if msg.from > 0 {
-		b.addResults(msg.parts)
 		return
 	}
-	b.results, b.resultChunks, b.failed = nil, nil, 0
-	b.output.Clear()
-	b.addResults(msg.parts)
 	b.state = state.Query
 	b.scrollNewResults()
-	*cmds = append(*cmds, b.queryStatus(msg))
+	*cmds = append(*cmds, b.queryStatus(msg.lineErr))
+}
+
+// showResults replaces the results with a new query's, or adds results for
+// new lines, then drops those for input no longer kept.
+func (b *Bubble) showResults(msg queryResultMsg) {
+	if msg.from == 0 {
+		b.results, b.resultChunks, b.failed = nil, nil, 0
+		b.output.Clear()
+	}
+	b.addResults(msg.parts)
+	b.dropOldResults()
 }
 
 // addResults adds results after the ones shown, one output chunk per part.
@@ -123,10 +130,10 @@ func (b *Bubble) addResults(parts []resultPart) {
 	b.output.SetFailed(b.failed)
 }
 
-// queryStatus says a new query ran, or why it failed on some lines.
-func (b *Bubble) queryStatus(msg queryResultMsg) tea.Cmd {
-	if msg.failed > 0 {
-		return b.statusbar.NewStatusMessage(fmt.Sprintf("Query failed on %d lines, first: %v", msg.failed, msg.lineErr), false)
+// queryStatus says a new query ran, or why it failed on the lines kept.
+func (b *Bubble) queryStatus(lineErr error) tea.Cmd {
+	if b.failed > 0 {
+		return b.statusbar.NewStatusMessage(fmt.Sprintf("Query failed on %d lines, first: %v", b.failed, lineErr), false)
 	}
 	return b.statusbar.NewStatusMessage("Successfully executed query.", true)
 }

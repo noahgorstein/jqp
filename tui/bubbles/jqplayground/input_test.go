@@ -343,3 +343,24 @@ func TestFailedCountDroppedWithInput(t *testing.T) {
 		t.Fatalf("failed %d; want only the kept lines' failures counted", b.failed)
 	}
 }
+
+func TestQueryStatusCountsKeptFailures(t *testing.T) {
+	b, err := New(strings.NewReader(""), "STDIN", "", theme.Theme{}, 0, 2, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b = update(t, b, tea.WindowSizeMsg{Width: 80, Height: 24})
+	batch := lines(2)
+	for range 2 {
+		b = update(t, b, inputMsg{data: batch})
+		b = update(t, b, content(batch, 2))
+	}
+	// A new query's result for both batches, after the first was dropped.
+	msg := result("", 0, 2*len(batch))
+	msg.parts = []resultPart{{to: len(batch), failed: 2}, {to: 2 * len(batch), failed: 2}}
+	msg.failed, msg.lineErr = 4, errors.New("boom")
+	b = update(t, b, msg)
+	if !strings.Contains(b.statusbar.View(), "failed on 2 lines") {
+		t.Fatalf("status %q; want only the kept lines' failures counted", b.statusbar.View())
+	}
+}
