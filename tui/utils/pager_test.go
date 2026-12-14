@@ -7,6 +7,8 @@ import (
 
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // TestPagerScrollsLikeViewport checks that a pager, which gives its
@@ -73,4 +75,33 @@ func numbered(n int) string {
 		fmt.Fprintf(&b, "line %d\n", i)
 	}
 	return b.String()
+}
+
+func TestScrollbarThumb(t *testing.T) {
+	var l Lines
+	l.Append(numbered(100), 40, NewHighlighter(nil))
+	p := NewPager("")
+	p.SetSize(40, 10)
+	p.SetLines(l, 0, false)
+	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Render(strings.Repeat("x\n", 19) + "x")
+	for offset, wantStart := range map[int]int{0: 0, 45: 9, 90: 18} {
+		p.scrollTo(offset)
+		checkThumb(t, &p, box, wantStart)
+	}
+	p.SetLines(Lines{Text: l.Text[:5], colored: l.colored[:5]}, 0, false)
+	if _, size := p.thumb(20); size != 0 {
+		t.Errorf("thumb size %d with every line on screen; want none", size)
+	}
+}
+
+// checkThumb checks that a two-row thumb is drawn at row wantStart of the
+// track inside box, on its right border.
+func checkThumb(t *testing.T, p *Pager, box string, wantStart int) {
+	t.Helper()
+	start, size := p.thumb(20)
+	drawn := strings.Split(p.DrawScrollbar(box, lipgloss.NewStyle()), "\n")
+	row := drawn[start+1]
+	if start != wantStart || size != 2 || !strings.HasSuffix(row, "┃") || ansi.StringWidth(row) != ansi.StringWidth(drawn[0]) {
+		t.Errorf("offset %d: thumb at %d, size %d, rows %q; want two rows at %d, on the right border", p.YOffset(), start, size, drawn, wantStart)
+	}
 }

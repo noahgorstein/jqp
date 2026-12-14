@@ -1,9 +1,13 @@
 package utils
 
 import (
+	"math"
+	"strings"
+
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // Pager shows Lines in a viewport, coloring only the lines on screen. The
@@ -132,4 +136,29 @@ func (p Pager) View(h Highlighter) string {
 		})
 	}
 	return v.View()
+}
+
+// thumb returns where a scrollbar thumb goes on a track of n rows: its first
+// row and its size, in proportion to how much of the lines is on screen,
+// and at least one row. Its size is 0 when all the lines fit on screen.
+func (p *Pager) thumb(n int) (start, size int) {
+	total, shown := p.lines.Len(), p.viewport.Height()
+	if total <= shown || n <= 0 {
+		return 0, 0
+	}
+	size = max(1, n*shown/total)
+	start = int(math.Round(float64(n-size) * p.ScrollPercent()))
+	return start, size
+}
+
+// DrawScrollbar draws a thumb in style over the right border of box, a
+// panel drawn with a border, showing where the view is in the lines.
+func (p *Pager) DrawScrollbar(box string, style lipgloss.Style) string {
+	rows := strings.Split(box, "\n")
+	start, size := p.thumb(len(rows) - 2)
+	for row := start + 1; row <= start+size; row++ {
+		w := ansi.StringWidth(rows[row])
+		rows[row] = ansi.Truncate(rows[row], w-1, "") + style.Render("┃")
+	}
+	return strings.Join(rows, "\n")
 }

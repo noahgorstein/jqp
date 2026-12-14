@@ -105,7 +105,8 @@ func (b Bubble) View() string {
 	footer := lipgloss.PlaceHorizontal(b.pager.Width(), lipgloss.Right, info)
 	content := lipgloss.JoinVertical(lipgloss.Left, b.pager.View(b.highlighter), footer)
 
-	return b.styles.containerStyle.Render(content)
+	thumb := lipgloss.NewStyle().Foreground(b.styles.containerStyle.GetBorderRightForeground())
+	return b.pager.DrawScrollbar(b.styles.containerStyle.Render(content), thumb)
 }
 
 // label names the input, and says how many lines were dropped or skipped.

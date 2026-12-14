@@ -146,7 +146,8 @@ func (b Bubble) View() string {
 	footer := lipgloss.PlaceHorizontal(b.pager.Width(), lipgloss.Right, info)
 	content := lipgloss.JoinVertical(lipgloss.Left, b.pager.View(b.highlighter), footer)
 
-	return b.Styles.containerStyle.Render(content)
+	thumb := lipgloss.NewStyle().Foreground(b.Styles.containerStyle.GetBorderRightForeground())
+	return b.pager.DrawScrollbar(b.Styles.containerStyle.Render(content), thumb)
 }
 
 func (Bubble) Init() tea.Cmd {
