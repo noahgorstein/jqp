@@ -468,6 +468,7 @@ var clickable = map[state.State]bool{state.Query: true, state.Input: true, state
 // handleClick focuses the panel under a left click, like tab does, and
 // starts a scrollbar drag on a click on the panel's right border.
 func (b *Bubble) handleClick(msg tea.MouseClickMsg) {
+	b.dragOn = false
 	if msg.Button != tea.MouseLeft || !clickable[b.state] {
 		return
 	}
@@ -482,22 +483,26 @@ func (b Bubble) rightBorderX(panel state.State) int {
 	if panel == state.Input {
 		return b.inputPanelWidth() - 1
 	}
-	return b.inputPanelWidth() + lipgloss.Width(b.output.View()) - 1
+	return b.width - 1
 }
 
 // scrollbarMsg turns a left click or drag, while a scrollbar is dragged,
 // into the row of the dragged panel's scrollbar track it is on.
 func (b Bubble) scrollbarMsg(msg tea.Msg) (utils.ScrollbarMsg, bool) {
 	var m tea.Mouse
-	switch msg := msg.(type) {
-	case tea.MouseClickMsg:
-		m = msg.Mouse()
-	case tea.MouseMotionMsg:
-		m = msg.Mouse()
+	click, press := msg.(tea.MouseClickMsg)
+	motion, moved := msg.(tea.MouseMotionMsg)
+	switch {
+	case !b.dragOn:
+		return utils.ScrollbarMsg{}, false
+	case press:
+		m = click.Mouse()
+	case moved:
+		m = motion.Mouse()
 	default:
 		return utils.ScrollbarMsg{}, false
 	}
 	top := lipgloss.Height(b.queryinput.View()) + 1
 	rows := lipgloss.Height(b.output.View()) - 2
-	return utils.ScrollbarMsg{Row: m.Y - top, Rows: rows}, b.dragOn && m.Button == tea.MouseLeft
+	return utils.ScrollbarMsg{Row: m.Y - top, Rows: rows, Press: press}, m.Button == tea.MouseLeft
 }

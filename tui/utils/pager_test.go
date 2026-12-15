@@ -112,9 +112,23 @@ func TestScrollbarDrag(t *testing.T) {
 	p := NewPager("")
 	p.SetSize(40, 10)
 	p.SetLines(l, 0, true)
-	for _, tt := range []struct{ row, want int }{{0, 0}, {-5, 0}, {10, 45}, {19, 90}, {40, 90}} {
-		if _, follow := p.Update(ScrollbarMsg{Row: tt.row, Rows: 20}, true); p.YOffset() != tt.want || follow != (tt.want == 90) {
-			t.Errorf("drag to row %d: offset %d, follow %v; want offset %d, follow only at the bottom", tt.row, p.YOffset(), follow, tt.want)
+	// The thumb is 2 rows; a press off it holds it by its middle, a press
+	// on it where pressed, and a drag keeps that hold.
+	for _, tt := range []struct {
+		row   int
+		press bool
+		want  int
+	}{
+		{0, true, 0}, {-5, true, 0}, {10, true, 45}, {19, true, 90}, {40, true, 90},
+		{18, true, 90}, {10, false, 50}, {11, true, 50}, {13, false, 60},
+	} {
+		if _, follow := p.Update(ScrollbarMsg{Row: tt.row, Rows: 20, Press: tt.press}, true); p.YOffset() != tt.want || follow != (tt.want == 90) {
+			t.Errorf("drag to row %d (press %v): offset %d, follow %v; want offset %d, follow only at the bottom", tt.row, tt.press, p.YOffset(), follow, tt.want)
 		}
+	}
+	empty := NewPager("Waiting for input...")
+	empty.SetSize(40, -1)
+	if _, size := empty.thumb(5); size != 0 {
+		t.Errorf("thumb size %d with no lines and no room; want none", size)
 	}
 }

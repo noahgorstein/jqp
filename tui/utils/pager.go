@@ -19,6 +19,8 @@ type Pager struct {
 	lines    Lines
 	// start is the index of the viewport's first line in lines.
 	start int
+	// grab is the row of the thumb a scrollbar drag holds it by.
+	grab int
 }
 
 // NewPager returns a pager showing text until it has lines.
@@ -159,7 +161,7 @@ func (p Pager) View(h Highlighter) string {
 // and at least one row. Its size is 0 when all the lines fit on screen.
 func (p *Pager) thumb(n int) (start, size int) {
 	total, shown := p.lines.Len(), p.viewport.Height()
-	if total <= shown || n <= 0 {
+	if total <= max(shown, 0) || n <= 0 {
 		return 0, 0
 	}
 	size = max(1, n*shown/total)
@@ -167,17 +169,34 @@ func (p *Pager) thumb(n int) (start, size int) {
 	return start, size
 }
 
-// ScrollbarMsg scrolls a pager so its thumb is centered on Row of its
-// track, Rows high, as when the thumb is dragged there.
-type ScrollbarMsg struct{ Row, Rows int }
+// ScrollbarMsg drags a pager's thumb to Row of its track, Rows high. Press
+// starts a drag: one pressed on the thumb holds it where it was pressed,
+// one pressed elsewhere on the track by its middle.
+type ScrollbarMsg struct {
+	Row, Rows int
+	Press     bool
+}
 
 func (p *Pager) dragThumb(m ScrollbarMsg) {
-	_, size := p.thumb(m.Rows)
+	start, size := p.thumb(m.Rows)
 	if size == 0 || size == m.Rows {
 		return
 	}
-	start := max(0, min(m.Row-size/2, m.Rows-size))
+	if m.Press {
+		p.grab = grabRow(m.Row-start, size)
+	}
+	start = max(0, min(m.Row-p.grab, m.Rows-size))
 	p.scrollTo(int(math.Round(float64(start*p.maxYOffset()) / float64(m.Rows-size))))
+}
+
+// grabRow returns the row of a thumb, size rows high, that a press row
+// rows below its top holds it by: that row, or its middle for a press off
+// the thumb.
+func grabRow(row, size int) int {
+	if row < 0 || row >= size {
+		return size / 2
+	}
+	return row
 }
 
 // DrawScrollbar draws a thumb in style over the right border of box, a
