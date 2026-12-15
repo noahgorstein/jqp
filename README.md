@@ -94,6 +94,7 @@ To keep memory bounded, `jqp` keeps the newest 100,000 NDJSON lines from STDIN a
 | `ctrl-y` | copy query to system clipboard[^1] |
 | `ctrl-s` | save output to file (copy to clipboard if file not specified) |
 | `ctrl-t` | toggle showing/hiding input panel |
+| `ctrl-o` | toggle wrapping long lines; unwrapped, they are cut at the panel's edge |
 | `ctrl-c` | quit program / kill long-running query |
 
 ### Query Mode
@@ -117,6 +118,7 @@ To keep memory bounded, `jqp` keeps the newest 100,000 NDJSON lines from STDIN a
 |:---------------|:-----------|
 | `↑/k` | up |
 | `↓/j` | down |
+| `←/h`, `→/l` | scroll sideways, when lines aren't wrapped |
 | `ctrl-u` | page up |
 | `ctrl-d` | page down |
 | `g/home` | go to top |
@@ -141,6 +143,7 @@ theme:
     kc: "#009900 underline" # keys use the chroma short names
 indent: 2 # number of spaces used to indent JSON (defaults to 4)
 mouse: false # turn off mouse support (defaults to true)
+lineWrap: false # cut long lines at the panel's edge instead of wrapping them (defaults to true)
 maxLines: 50000 # newest NDJSON lines kept from STDIN (defaults to 100000; 0 keeps all)
 ```
 
@@ -154,7 +157,7 @@ indent: 2
 
 ## Mouse
 
-Click the query box or either panel to focus it, the same as pressing `tab`. The mouse wheel scrolls whichever panel is under the pointer. Drag a panel's scrollbar, on its right border, to scroll it, or click the border to jump there.
+Click the query box or either panel to focus it, the same as pressing `tab`. The mouse wheel scrolls whichever panel is under the pointer, and scrolls it sideways with `Shift` held, or with a sideways swipe, when lines aren't wrapped. Drag a panel's scrollbar, on its right border, to scroll it, or click the border to jump there. Unwrapped lines have one on the bottom border too, for scrolling sideways.
 
 While mouse support is on, your terminal passes clicks and drags to `jqp`, so hold a modifier key to select text: `Shift` in most terminals, or `Option` in iTerm2. To turn mouse support off and select text with a plain drag, set `mouse` to `false` in your [configuration file](#configuration).
 

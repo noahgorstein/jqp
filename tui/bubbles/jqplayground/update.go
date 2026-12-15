@@ -182,6 +182,7 @@ func (b *Bubble) handleKeyMsg(msg tea.KeyPressMsg, cmds *[]tea.Cmd) {
 		"ctrl+s":    b.handleCtrlS,
 		"ctrl+y":    func() { b.handleCtrlY(cmds) },
 		"ctrl+t":    b.handleCtrlT,
+		"ctrl+o":    b.handleCtrlO,
 	}
 	if handler, ok := keyHandlers[msg.String()]; ok {
 		handler()
@@ -357,6 +358,22 @@ func (b *Bubble) handleCtrlT() {
 	b.output.Reflow()
 }
 
+// SetWrap sets whether long lines wrap, which ctrl+o toggles.
+func (b *Bubble) SetWrap(on bool) {
+	if on == b.noWrap {
+		b.handleCtrlO()
+	}
+}
+
+// handleCtrlO switches both panels between wrapping long lines and cutting
+// them at the panel's edge, to be scrolled sideways.
+func (b *Bubble) handleCtrlO() {
+	b.noWrap = !b.noWrap
+	b.inputdata.SetWrap(!b.noWrap)
+	b.output.SetWrap(!b.noWrap)
+	b.help.SetWrap(!b.noWrap)
+}
+
 func (b *Bubble) updateState(prevState state.State, cmds *[]tea.Cmd) {
 	if b.state != prevState {
 		b.updateActiveComponent(cmds)
@@ -466,7 +483,8 @@ func (b Bubble) inputPanelWidth() int {
 var clickable = map[state.State]bool{state.Query: true, state.Input: true, state.Output: true}
 
 // handleClick focuses the panel under a left click, like tab does, and
-// starts a scrollbar drag on a click on the panel's right border.
+// starts a scrollbar drag on a click on the panel's right border, or a
+// sideways one on its bottom border.
 func (b *Bubble) handleClick(msg tea.MouseClickMsg) {
 	b.dragOn = false
 	if msg.Button != tea.MouseLeft || !clickable[b.state] {
@@ -474,8 +492,28 @@ func (b *Bubble) handleClick(msg tea.MouseClickMsg) {
 	}
 	if panel, ok := b.panelAt(msg.Mouse()); ok {
 		b.state = panel
-		b.dragging, b.dragOn = panel, panel != state.Query && msg.X == b.rightBorderX(panel)
+		b.dragging, b.sideways = panel, msg.Y == b.bottomBorderY()
+		b.dragOn = panel != state.Query && b.onScrollbar(msg.Mouse())
 	}
+}
+
+// onScrollbar reports whether m is on a border of the dragged panel that
+// holds a scrollbar.
+func (b Bubble) onScrollbar(m tea.Mouse) bool {
+	return b.sideways || m.X == b.rightBorderX(b.dragging)
+}
+
+// bottomBorderY returns the row of the panels' bottom borders.
+func (b Bubble) bottomBorderY() int {
+	return lipgloss.Height(b.queryinput.View()) + lipgloss.Height(b.output.View()) - 1
+}
+
+// leftBorderX returns the column of the left border of panel.
+func (b Bubble) leftBorderX(panel state.State) int {
+	if panel == state.Input {
+		return 0
+	}
+	return b.width - lipgloss.Width(b.output.View())
 }
 
 // rightBorderX returns the column of the right border of panel.
@@ -502,7 +540,17 @@ func (b Bubble) scrollbarMsg(msg tea.Msg) (utils.ScrollbarMsg, bool) {
 	default:
 		return utils.ScrollbarMsg{}, false
 	}
+	return b.trackPos(m, press), m.Button == tea.MouseLeft
+}
+
+// trackPos returns where m is on the track of the dragged scrollbar.
+func (b Bubble) trackPos(m tea.Mouse, press bool) utils.ScrollbarMsg {
+	if b.sideways {
+		left := b.leftBorderX(b.dragging)
+		cols := b.rightBorderX(b.dragging) - left - 1
+		return utils.ScrollbarMsg{Row: m.X - left - 1, Rows: cols, Press: press, Sideways: true}
+	}
 	top := lipgloss.Height(b.queryinput.View()) + 1
 	rows := lipgloss.Height(b.output.View()) - 2
-	return utils.ScrollbarMsg{Row: m.Y - top, Rows: rows, Press: press}, m.Button == tea.MouseLeft
+	return utils.ScrollbarMsg{Row: m.Y - top, Rows: rows, Press: press}
 }

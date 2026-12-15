@@ -77,6 +77,10 @@ func TestClickFocusesPanel(t *testing.T) {
 	}
 }
 
+func onBorder(row []rune, x int) bool {
+	return x < len(row) && strings.ContainsRune("│█", row[x])
+}
+
 func TestRightBorderX(t *testing.T) {
 	for _, tt := range []struct {
 		width  int
@@ -90,8 +94,46 @@ func TestRightBorderX(t *testing.T) {
 		b.showInputPanel = !tt.hidden
 		b = update(t, b, tea.WindowSizeMsg{Width: tt.width, Height: 30})
 		row := []rune(ansi.Strip(strings.Split(b.render(), "\n")[5]))
-		if x := b.rightBorderX(tt.panel); x >= len(row) || !strings.ContainsRune("│█", row[x]) {
+		if x := b.rightBorderX(tt.panel); !onBorder(row, x) {
 			t.Errorf("%+v: border at x=%d, but row is %q", tt, x, string(row))
 		}
+		if x := b.leftBorderX(tt.panel); !onBorder(row, x) {
+			t.Errorf("%+v: left border at x=%d, but row is %q", tt, x, string(row))
+		}
+	}
+}
+
+func TestDragSidewaysThumb(t *testing.T) {
+	b, err := New(strings.NewReader(""), "STDIN", "", theme.Theme{}, 0, 0, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b = update(t, b, tea.WindowSizeMsg{Width: 80, Height: 24})
+	long := `{"k":"start` + strings.Repeat("x", 200) + `end"}`
+	b = update(t, b, inputMsg{data: []byte(long), eof: true})
+	b = update(t, b, content([]byte(long), 1))
+	b = update(t, b, tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl})
+	y := b.bottomBorderY()
+	b = update(t, b, tea.MouseClickMsg{X: 1, Y: y, Button: tea.MouseLeft})
+	b = update(t, b, tea.MouseMotionMsg{X: 38, Y: y, Button: tea.MouseLeft})
+	if in := ansi.Strip(b.inputdata.View()); !strings.Contains(in, "end") || strings.Contains(in, "start") {
+		t.Fatalf("dragged the bottom thumb to the right; want the end of the line in view, got\n%s", in)
+	}
+	b = update(t, b, tea.MouseMotionMsg{X: 1, Y: y, Button: tea.MouseLeft})
+	if !strings.Contains(ansi.Strip(b.inputdata.View()), "start") {
+		t.Fatal("dragged the bottom thumb back; want the start of the line in view")
+	}
+}
+
+func TestWrapSetting(t *testing.T) {
+	b := update(t, newReady(t, true), tea.KeyPressMsg{Code: tea.KeyTab})
+	b.SetWrap(false)
+	b.SetWrap(false)
+	if help := ansi.Strip(b.help.View()); !b.noWrap || !strings.Contains(help, "wrap lines") || strings.Contains(help, "unwrap") {
+		t.Fatal("SetWrap(false): want lines unwrapped and ctrl+o to offer wrapping them")
+	}
+	b.SetWrap(true)
+	if b.noWrap {
+		t.Fatal("SetWrap(true): want lines wrapped")
 	}
 }

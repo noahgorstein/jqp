@@ -23,10 +23,13 @@ type Bubble struct {
 	follow      bool
 	// failed counts input lines the query failed on, shown in the label.
 	failed int
-	// wrapWidth is the width lines were last wrapped to.
+	// wrapWidth is the width lines were last wrapped to, 0 if not wrapped.
 	wrapWidth int
-	height    int
-	width     int
+	// noWrap is set to cut long lines at the panel's edge, to be scrolled
+	// sideways, instead of wrapping them.
+	noWrap bool
+	height int
+	width  int
 }
 
 // chunk is content added at once, and how many lines it takes in the panel.
@@ -65,12 +68,27 @@ func (b *Bubble) SetSize(width, height int) {
 	b.pager.SetSize(width-b.Styles.containerStyle.GetHorizontalFrameSize(), height-b.Styles.containerStyle.GetVerticalFrameSize()-3)
 }
 
-// Reflow wraps the content again if the panel's width changed.
+// lineWidth is the width to wrap lines to, or 0 to not wrap them.
+func (b Bubble) lineWidth() int {
+	if b.noWrap {
+		return 0
+	}
+	return b.pager.Width() - 1
+}
+
+// SetWrap wraps long lines, or cuts them at the panel's edge.
+func (b *Bubble) SetWrap(on bool) {
+	b.noWrap = !on
+	b.pager.ScrollToLeft()
+	b.Reflow()
+}
+
+// Reflow wraps the content again if the width to wrap it to changed.
 func (b *Bubble) Reflow() {
-	if b.pager.Width()-1 == b.wrapWidth {
+	if b.lineWidth() == b.wrapWidth {
 		return
 	}
-	b.wrapWidth = b.pager.Width() - 1
+	b.wrapWidth = b.lineWidth()
 	b.lines = utils.Lines{}
 	for i, c := range b.chunks {
 		before := b.lines.Len()
@@ -79,7 +97,7 @@ func (b *Bubble) Reflow() {
 		}
 		b.chunks[i].lines = b.lines.Len() - before
 	}
-	b.show(0)
+	b.pager.Rewrap(b.lines, b.follow)
 }
 
 // Clear removes all content.
@@ -93,7 +111,7 @@ func (b *Bubble) AppendContent(contents ...string) {
 	for _, content := range contents {
 		before := b.lines.Len()
 		if content != "" {
-			b.wrapWidth = b.pager.Width() - 1
+			b.wrapWidth = b.lineWidth()
 			b.lines.Append(content, b.wrapWidth, b.highlighter)
 		}
 		b.chunks = append(b.chunks, chunk{content, b.lines.Len() - before})

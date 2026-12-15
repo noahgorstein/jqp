@@ -54,7 +54,7 @@ func (b Bubble) collectHelpBindings() []key.Binding {
 	case state.Running:
 		bindings = append(bindings, k.abort)
 	case state.Input, state.Output:
-		bindings = append(bindings, k.section, k.navigate, k.page, k.jump, k.copyQuery, toggleBinding, k.save)
+		bindings = append(bindings, k.section, k.navigate, k.page, k.jump, k.wrap, k.copyQuery, toggleBinding, k.save)
 	case state.Save:
 		bindings = append(bindings, k.back)
 	default:
@@ -82,6 +82,15 @@ func (b *Bubble) SetState(mode state.State) {
 
 func (b *Bubble) SetInputPanelVisibility(visible bool) {
 	b.showInputPanel = visible
+}
+
+// SetWrap labels ctrl+o with what pressing it does next.
+func (b *Bubble) SetWrap(on bool) {
+	if on {
+		b.keys.wrap.SetHelp("ctrl+o", "unwrap lines")
+	} else {
+		b.keys.wrap.SetHelp("ctrl+o", "wrap lines")
+	}
 }
 
 func (b Bubble) Update(msg tea.Msg) (Bubble, tea.Cmd) {

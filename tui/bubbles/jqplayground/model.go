@@ -41,9 +41,12 @@ type Bubble struct {
 	ExitMessage    string
 	isJSONLines    bool
 	showInputPanel bool
-	input          io.Reader
-	chunks         chan []byte
-	pending        []byte
+	// noWrap is set while long lines are cut at the panels' edge instead of
+	// wrapped.
+	noWrap  bool
+	input   io.Reader
+	chunks  chan []byte
+	pending []byte
 	// inLongLine is set while the rest of an NDJSON line too long to keep
 	// is arriving, to be skipped.
 	inLongLine bool
@@ -64,6 +67,8 @@ type Bubble struct {
 	// dragging is the panel whose scrollbar is being dragged, if dragOn.
 	dragging state.State
 	dragOn   bool
+	// sideways is set when the drag is on the bottom border's thumb.
+	sideways bool
 }
 
 // New returns a playground that reads input in the background. maxLines caps

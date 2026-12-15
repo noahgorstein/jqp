@@ -51,6 +51,16 @@ func (p *Pager) SetLines(lines Lines, dropped int, follow bool) {
 	p.scrollTo(offset)
 }
 
+// Rewrap shows lines wrapped anew from the same text, keeping the view on
+// the line of the text it was on, or at the bottom if follow is set.
+func (p *Pager) Rewrap(lines Lines, follow bool) {
+	top := p.lines.source(p.YOffset())
+	p.SetLines(lines, 0, follow)
+	if !follow {
+		p.scrollTo(lines.wrapped(top))
+	}
+}
+
 // scrollTo gives the viewport the lines within two screens of offset, and
 // scrolls to offset, which is clamped to the lines there are. Text shown
 // instead of lines is left as it is.
@@ -64,6 +74,9 @@ func (p *Pager) scrollTo(offset int) {
 	end := min(p.lines.Len(), offset+p.viewport.Height()+margin)
 	p.viewport.SetContentLines(p.lines.Text[p.start:end])
 	p.viewport.SetYOffset(offset - p.start)
+	// Lines scroll sideways as far as the longest of these lines needs, so
+	// scrolling down to shorter ones isn't left past their ends.
+	p.viewport.SetXOffset(p.viewport.XOffset())
 }
 
 // YOffset is the index of the first line on screen.
@@ -100,6 +113,12 @@ func (p *Pager) SetSize(width, height int) {
 	p.viewport.SetWidth(width)
 	p.viewport.SetHeight(height)
 	p.scrollTo(p.YOffset())
+}
+
+// ScrollToLeft scrolls back to the start of the lines, after they were
+// scrolled sideways.
+func (p *Pager) ScrollToLeft() {
+	p.viewport.SetXOffset(0)
 }
 
 func (p *Pager) Width() int {
@@ -143,29 +162,72 @@ func (p *Pager) jump(msg tea.Msg) (jumped, toBottom bool) {
 }
 
 // View renders the lines on screen, coloring those not colored already.
+// Lines are cut to the view here rather than by the viewport, which leaves
+// a wide character cut at the left edge whole, one column too wide, and
+// reads a very long line to its end.
 func (p Pager) View(h Highlighter) string {
 	v := p.viewport
+	x, w := v.XOffset(), v.Width()
+	v.SetXOffset(0)
 	v.StyleLineFunc = func(i int) lipgloss.Style {
 		return lipgloss.NewStyle().Transform(func(s string) string {
-			if i += p.start; i >= p.lines.Len() || p.lines.colored[i] {
-				return s
-			}
-			return h.Line(s)
+			s = prefix(p.color(p.start+i, s, h), x+w)
+			return ansi.Truncate(ansi.Cut(s, x, x+w), w, "")
 		})
 	}
 	return v.View()
+}
+
+// prefix returns the start of s that holds its first n columns, reading s
+// no further.
+func prefix(s string, n int) string {
+	var state byte
+	for i, width := 0, 0; i < len(s); {
+		_, w, size, next := ansi.DecodeSequence(s[i:], state, nil)
+		if width += w; width > n {
+			return s[:i] + ansi.ResetStyle
+		}
+		i, state = i+size, next
+	}
+	return s
+}
+
+// color returns line i, s, colored if it isn't already.
+func (p Pager) color(i int, s string, h Highlighter) string {
+	if i < p.lines.Len() && !p.lines.colored[i] {
+		return h.Line(s)
+	}
+	return s
 }
 
 // thumb returns where a scrollbar thumb goes on a track of n rows: its first
 // row and its size, in proportion to how much of the lines is on screen,
 // and at least one row. Its size is 0 when all the lines fit on screen.
 func (p *Pager) thumb(n int) (start, size int) {
-	total, shown := p.lines.Len(), p.viewport.Height()
+	return thumb(n, p.lines.Len(), p.viewport.Height(), p.ScrollPercent())
+}
+
+// sideThumb is thumb for scrolling sideways, on a track of n columns.
+func (p *Pager) sideThumb(n int) (start, size int) {
+	w := p.viewport.Width()
+	return thumb(n, p.maxXOffset()+w, w, p.viewport.HorizontalScrollPercent())
+}
+
+// maxXOffset returns how far the lines scroll sideways.
+func (p *Pager) maxXOffset() int {
+	v := p.viewport // a copy, so scrolling it to the end changes nothing
+	v.SetXOffset(math.MaxInt)
+	return v.XOffset()
+}
+
+// thumb returns where a thumb goes on a track of n cells, for total cells
+// of which shown are on screen, scrolled percent of the way.
+func thumb(n, total, shown int, percent float64) (start, size int) {
 	if total <= max(shown, 0) || n <= 0 {
 		return 0, 0
 	}
 	size = max(1, n*shown/total)
-	start = int(math.Round(float64(n-size) * p.ScrollPercent()))
+	start = int(math.Round(float64(n-size) * percent))
 	return start, size
 }
 
@@ -175,10 +237,17 @@ func (p *Pager) thumb(n int) (start, size int) {
 type ScrollbarMsg struct {
 	Row, Rows int
 	Press     bool
+	// Sideways drags the thumb on the bottom border: Row and Rows count
+	// its columns.
+	Sideways bool
 }
 
 func (p *Pager) dragThumb(m ScrollbarMsg) {
-	start, size := p.thumb(m.Rows)
+	thumb, scroll, end := p.thumb, p.scrollTo, p.maxYOffset()
+	if m.Sideways {
+		thumb, scroll, end = p.sideThumb, p.viewport.SetXOffset, p.maxXOffset()
+	}
+	start, size := thumb(m.Rows)
 	if size == 0 || size == m.Rows {
 		return
 	}
@@ -186,7 +255,7 @@ func (p *Pager) dragThumb(m ScrollbarMsg) {
 		p.grab = grabRow(m.Row-start, size)
 	}
 	start = max(0, min(m.Row-p.grab, m.Rows-size))
-	p.scrollTo(int(math.Round(float64(start*p.maxYOffset()) / float64(m.Rows-size))))
+	scroll(int(math.Round(float64(start*end) / float64(m.Rows-size))))
 }
 
 // grabRow returns the row of a thumb, size rows high, that a press row
@@ -200,13 +269,21 @@ func grabRow(row, size int) int {
 }
 
 // DrawScrollbar draws a thumb in style over the right border of box, a
-// panel drawn with a border, showing where the view is in the lines.
+// panel drawn with a border, showing where the view is in the lines, and
+// one over its bottom border when they are scrolled sideways.
 func (p *Pager) DrawScrollbar(box string, style lipgloss.Style) string {
 	rows := strings.Split(box, "\n")
 	start, size := p.thumb(len(rows) - 2)
 	for row := start + 1; row <= start+size; row++ {
 		w := ansi.StringWidth(rows[row])
 		rows[row] = ansi.Truncate(rows[row], w-1, "") + style.Render("█")
+	}
+	last := len(rows) - 1
+	w := ansi.StringWidth(rows[last])
+	if start, size := p.sideThumb(w - 2); size > 0 {
+		rows[last] = ansi.Cut(rows[last], 0, start+1) +
+			style.Render(strings.Repeat("▄", size)) +
+			ansi.Cut(rows[last], start+1+size, w)
 	}
 	return strings.Join(rows, "\n")
 }

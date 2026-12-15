@@ -32,11 +32,14 @@ type Bubble struct {
 	skipped  int
 	records  int
 	segments []segment
-	// wrapWidth is the width lines were last wrapped to.
+	// wrapWidth is the width lines were last wrapped to, 0 if not wrapped.
 	wrapWidth int
-	filename  string
-	theme     theme.Theme
-	indent    int
+	// noWrap is set to cut long lines at the panel's edge, to be scrolled
+	// sideways, instead of wrapping them.
+	noWrap   bool
+	filename string
+	theme    theme.Theme
+	indent   int
 }
 
 // segment is one part of the input: its bytes and NDJSON lines, and its
@@ -247,7 +250,7 @@ func (b *Bubble) AddContent(msg ContentMsg) {
 // panel's width, and returns the segment with how many lines it took.
 func (b *Bubble) wrap(s segment) segment {
 	before := b.lines.Len()
-	b.wrapWidth = b.pager.Width() - 3
+	b.wrapWidth = b.lineWidth()
 	if s.content != "" {
 		b.lines.Append(s.content, b.wrapWidth, b.highlighter)
 	}
@@ -255,16 +258,31 @@ func (b *Bubble) wrap(s segment) segment {
 	return s
 }
 
-// Reflow wraps the input again if the panel's width changed.
+// lineWidth is the width to wrap lines to, or 0 to not wrap them.
+func (b Bubble) lineWidth() int {
+	if b.noWrap {
+		return 0
+	}
+	return b.pager.Width() - 3
+}
+
+// SetWrap wraps long lines, or cuts them at the panel's edge.
+func (b *Bubble) SetWrap(on bool) {
+	b.noWrap = !on
+	b.pager.ScrollToLeft()
+	b.Reflow()
+}
+
+// Reflow wraps the input again if the width to wrap it to changed.
 func (b *Bubble) Reflow() {
-	if len(b.segments) == 0 || b.pager.Width()-3 == b.wrapWidth {
+	if len(b.segments) == 0 || b.lineWidth() == b.wrapWidth {
 		return
 	}
 	b.lines = utils.Lines{}
 	for i, s := range b.segments {
 		b.segments[i] = b.wrap(s)
 	}
-	b.show(0)
+	b.pager.Rewrap(b.lines, b.follow)
 }
 
 // show gives the pager the current lines, keeping the view on the same

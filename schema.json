@@ -557,6 +557,11 @@
             "description": "Enable mouse support: click a panel to focus it and scroll the panel under the pointer (defaults to true)\nhttps://github.com/noahgorstein/jqp?tab=readme-ov-file#mouse",
             "type": "boolean"
         },
+        "lineWrap": {
+            "title": "lineWrap",
+            "description": "Wrap long lines; when false, they are cut at the panel's edge and scroll sideways. ctrl+o toggles it (defaults to true)\nhttps://github.com/noahgorstein/jqp?tab=readme-ov-file#keybindings",
+            "type": "boolean"
+        },
         "maxLines": {
             "title": "maxLines",
             "description": "Newest NDJSON lines kept from STDIN, dropping older ones (defaults to 100000; 0 keeps all). Files opened with -f are never capped\nhttps://github.com/noahgorstein/jqp?tab=readme-ov-file#streaming-input",
