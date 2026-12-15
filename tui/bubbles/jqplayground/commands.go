@@ -4,11 +4,15 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"strings"
+	"time"
+	"unicode/utf16"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/atotto/clipboard"
@@ -233,7 +237,7 @@ func (b Bubble) saveOutput() tea.Cmd {
 
 func (b Bubble) copyOutputToClipboard() tea.Cmd {
 	return func() tea.Msg {
-		err := clipboard.WriteAll(string(b.results))
+		err := writeClipboard(string(b.results))
 		if err != nil {
 			return errorMsg{
 				error: err,
@@ -257,7 +261,7 @@ func (b Bubble) writeOutputToFile() tea.Cmd {
 
 func (b Bubble) copyQueryToClipboard() tea.Cmd {
 	return func() tea.Msg {
-		err := clipboard.WriteAll(b.queryinput.GetInputValue())
+		err := writeClipboard(b.queryinput.GetInputValue())
 		if err != nil {
 			return errorMsg{
 				error: err,
@@ -265,4 +269,43 @@ func (b Bubble) copyQueryToClipboard() tea.Cmd {
 		}
 		return copyQueryToClipboardMsg{}
 	}
+}
+
+// writeClipboard copies text to the system clipboard. In WSL that is the
+// Windows clipboard, which only clip.exe reaches; without it, such as with
+// Windows interop off, the Linux tools are tried as elsewhere.
+func writeClipboard(text string) error {
+	if os.Getenv("WSL_DISTRO_NAME") != "" {
+		clipErr := clipExe(text)
+		if clipErr == nil {
+			return nil
+		}
+		if err := clipboard.WriteAll(text); err != nil {
+			return errors.Join(clipErr, err)
+		}
+		return nil
+	}
+	return clipboard.WriteAll(text)
+}
+
+func clipExe(text string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	clip := exec.CommandContext(ctx, "clip.exe")
+	clip.Stdin = bytes.NewReader(utf16LE(text))
+	return clip.Run()
+}
+
+// utf16LE encodes text as UTF-16 after a byte order mark, which clip.exe
+// reads as Unicode. Other input it reads in the console's code page.
+func utf16LE(text string) []byte {
+	b := make([]byte, 0, 2+2*len(text))
+	b = binary.LittleEndian.AppendUint16(b, 0xFEFF)
+	var units [2]uint16
+	for _, r := range text {
+		for _, u := range utf16.AppendRune(units[:0], r) {
+			b = binary.LittleEndian.AppendUint16(b, u)
+		}
+	}
+	return b
 }
