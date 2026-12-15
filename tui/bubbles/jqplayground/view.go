@@ -10,6 +10,8 @@ import (
 func (b Bubble) View() tea.View {
 	v := tea.NewView(b.render())
 	v.AltScreen = true
+	// Cursors hide while the terminal isn't focused.
+	v.ReportFocus = true
 	if b.mouse {
 		v.MouseMode = tea.MouseModeCellMotion
 	}

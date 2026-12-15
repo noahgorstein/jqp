@@ -1,6 +1,7 @@
 package jqplayground
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -135,5 +136,42 @@ func TestWrapSetting(t *testing.T) {
 	b.SetWrap(true)
 	if b.noWrap {
 		t.Fatal("SetWrap(true): want lines wrapped")
+	}
+}
+
+// showsCursor reports whether s draws the cursor, a reverse-video cell.
+func showsCursor(s string) bool {
+	return regexp.MustCompile(`\x1b\[(0;)?7m`).MatchString(s)
+}
+
+func TestQueryCursorFollowsTerminalFocus(t *testing.T) {
+	b := newReady(t, true)
+	if !b.View().ReportFocus {
+		t.Fatal("want focus reported, so the query cursor can hide while the terminal isn't focused")
+	}
+	b = update(t, b, tea.KeyPressMsg{Code: tea.KeyTab})
+	b = update(t, b, tea.BlurMsg{})
+	if showsCursor(b.queryinput.View()) {
+		t.Fatal("terminal unfocused: want the query cursor hidden")
+	}
+	b = update(t, b, tea.FocusMsg{})
+	b = update(t, b, tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})
+	if b.state != state.Query || !showsCursor(b.queryinput.View()) {
+		t.Fatal("focused again in a panel, then back to the query: want the query cursor shown")
+	}
+}
+
+func TestSaveCursorFollowsTerminalFocus(t *testing.T) {
+	b := newReady(t, true)
+	b = update(t, b, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+	b = update(t, b, tea.BlurMsg{})
+	if showsCursor(b.fileselector.View()) {
+		t.Fatal("terminal unfocused: want the save prompt's cursor hidden")
+	}
+	b = update(t, b, tea.KeyPressMsg{Code: tea.KeyEscape})
+	b = update(t, b, tea.FocusMsg{})
+	b = update(t, b, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+	if b.state != state.Save || !showsCursor(b.fileselector.View()) {
+		t.Fatal("focused again after leaving the save prompt, then reopened: want its cursor shown")
 	}
 }

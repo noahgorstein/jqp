@@ -68,6 +68,8 @@ func (b *Bubble) handleMessage(msg tea.Msg, cmds *[]tea.Cmd) {
 		b.handleClick(msg)
 	case tea.MouseReleaseMsg:
 		b.dragOn = false
+	case tea.FocusMsg, tea.BlurMsg:
+		b.focusCursors(msg, cmds)
 	case queryResultMsg:
 		b.handleQueryResultMsg(msg, cmds)
 	case writeToFileMsg:
@@ -372,6 +374,22 @@ func (b *Bubble) handleCtrlO() {
 	b.inputdata.SetWrap(!b.noWrap)
 	b.output.SetWrap(!b.noWrap)
 	b.help.SetWrap(!b.noWrap)
+}
+
+// focusCursors hides the cursors of the query box and the save prompt
+// while the terminal isn't focused, so they don't blink as if they were the
+// place to type, and shows them again on focus. Only the active section
+// gets messages, so the others get this one here.
+func (b *Bubble) focusCursors(msg tea.Msg, cmds *[]tea.Cmd) {
+	var cmd tea.Cmd
+	if b.state != state.Query {
+		b.queryinput, cmd = b.queryinput.Update(msg)
+		*cmds = append(*cmds, cmd)
+	}
+	if b.state != state.Save {
+		b.fileselector, cmd = b.fileselector.Update(msg)
+		*cmds = append(*cmds, cmd)
+	}
 }
 
 func (b *Bubble) updateState(prevState state.State, cmds *[]tea.Cmd) {
