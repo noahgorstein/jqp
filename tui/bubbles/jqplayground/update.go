@@ -11,6 +11,7 @@ import (
 
 	"github.com/noahgorstein/jqp/tui/bubbles/inputdata"
 	"github.com/noahgorstein/jqp/tui/bubbles/state"
+	"github.com/noahgorstein/jqp/tui/utils"
 )
 
 func (b Bubble) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -65,6 +66,8 @@ func (b *Bubble) handleMessage(msg tea.Msg, cmds *[]tea.Cmd) {
 		b.handleKeyMsg(msg, cmds)
 	case tea.MouseClickMsg:
 		b.handleClick(msg)
+	case tea.MouseReleaseMsg:
+		b.dragOn = false
 	case queryResultMsg:
 		b.handleQueryResultMsg(msg, cmds)
 	case writeToFileMsg:
@@ -415,10 +418,14 @@ func (b *Bubble) updateComponents(msg tea.Msg, cmds *[]tea.Cmd) {
 		},
 	}
 
-	// The wheel scrolls the panel under the pointer, not the focused one.
+	// The wheel scrolls the panel under the pointer, not the focused one,
+	// and a scrollbar drag the panel being dragged.
 	target, ok := b.state, true
 	if wheel, isWheel := msg.(tea.MouseWheelMsg); isWheel {
 		target, ok = b.panelAt(wheel.Mouse())
+	}
+	if drag, isDrag := b.scrollbarMsg(msg); isDrag {
+		msg, target = drag, b.dragging
 	}
 	if updateFunc, found := dispatch[target]; ok && found {
 		updateFunc(msg, cmds)
@@ -458,12 +465,44 @@ func (b Bubble) inputPanelWidth() int {
 // clickable lists the states in which a click may move focus.
 var clickable = map[state.State]bool{state.Query: true, state.Input: true, state.Output: true}
 
-// handleClick focuses the panel under a left click, like tab does.
+// handleClick focuses the panel under a left click, like tab does, and
+// starts a scrollbar drag on a click on the panel's right border.
 func (b *Bubble) handleClick(msg tea.MouseClickMsg) {
+	b.dragOn = false
 	if msg.Button != tea.MouseLeft || !clickable[b.state] {
 		return
 	}
 	if panel, ok := b.panelAt(msg.Mouse()); ok {
 		b.state = panel
+		b.dragging, b.dragOn = panel, panel != state.Query && msg.X == b.rightBorderX(panel)
 	}
+}
+
+// rightBorderX returns the column of the right border of panel.
+func (b Bubble) rightBorderX(panel state.State) int {
+	if panel == state.Input {
+		return b.inputPanelWidth() - 1
+	}
+	return b.width - 1
+}
+
+// scrollbarMsg turns a left click or drag, while a scrollbar is dragged,
+// into the row of the dragged panel's scrollbar track it is on.
+func (b Bubble) scrollbarMsg(msg tea.Msg) (utils.ScrollbarMsg, bool) {
+	var m tea.Mouse
+	click, press := msg.(tea.MouseClickMsg)
+	motion, moved := msg.(tea.MouseMotionMsg)
+	switch {
+	case !b.dragOn:
+		return utils.ScrollbarMsg{}, false
+	case press:
+		m = click.Mouse()
+	case moved:
+		m = motion.Mouse()
+	default:
+		return utils.ScrollbarMsg{}, false
+	}
+	top := lipgloss.Height(b.queryinput.View()) + 1
+	rows := lipgloss.Height(b.output.View()) - 2
+	return utils.ScrollbarMsg{Row: m.Y - top, Rows: rows, Press: press}, m.Button == tea.MouseLeft
 }

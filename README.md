@@ -154,7 +154,7 @@ indent: 2
 
 ## Mouse
 
-Click the query box or either panel to focus it, the same as pressing `tab`. The mouse wheel scrolls whichever panel is under the pointer.
+Click the query box or either panel to focus it, the same as pressing `tab`. The mouse wheel scrolls whichever panel is under the pointer. Drag a panel's scrollbar, on its right border, to scroll it, or click the border to jump there.
 
 While mouse support is on, your terminal passes clicks and drags to `jqp`, so hold a modifier key to select text: `Shift` in most terminals, or `Option` in iTerm2. To turn mouse support off and select text with a plain drag, set `mouse` to `false` in your [configuration file](#configuration).
 

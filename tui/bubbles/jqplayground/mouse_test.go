@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/noahgorstein/jqp/tui/bubbles/state"
 	"github.com/noahgorstein/jqp/tui/theme"
@@ -73,5 +74,24 @@ func TestClickFocusesPanel(t *testing.T) {
 	b.state = state.Save
 	if got := click(60, 8); got != state.Save {
 		t.Errorf("save prompt open: click changed state to %v", got)
+	}
+}
+
+func TestRightBorderX(t *testing.T) {
+	for _, tt := range []struct {
+		width  int
+		hidden bool
+		panel  state.State
+	}{
+		{80, false, state.Input}, {80, false, state.Output}, {81, false, state.Input},
+		{81, false, state.Output}, {80, true, state.Output}, {81, true, state.Output},
+	} {
+		b := newReady(t, true)
+		b.showInputPanel = !tt.hidden
+		b = update(t, b, tea.WindowSizeMsg{Width: tt.width, Height: 30})
+		row := []rune(ansi.Strip(strings.Split(b.render(), "\n")[5]))
+		if x := b.rightBorderX(tt.panel); x >= len(row) || !strings.ContainsRune("│█", row[x]) {
+			t.Errorf("%+v: border at x=%d, but row is %q", tt, x, string(row))
+		}
 	}
 }

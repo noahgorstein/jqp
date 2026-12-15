@@ -1,9 +1,13 @@
 package utils
 
 import (
+	"math"
+	"strings"
+
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // Pager shows Lines in a viewport, coloring only the lines on screen. The
@@ -15,6 +19,8 @@ type Pager struct {
 	lines    Lines
 	// start is the index of the viewport's first line in lines.
 	start int
+	// grab is the row of the thumb a scrollbar drag holds it by.
+	grab int
 }
 
 // NewPager returns a pager showing text until it has lines.
@@ -104,20 +110,36 @@ func (p *Pager) Width() int {
 // top or bottom. It reports whether the pager should follow new lines: only
 // after G/end, until it is scrolled up again.
 func (p *Pager) Update(msg tea.Msg, follow bool) (tea.Cmd, bool) {
-	if k, ok := msg.(tea.KeyPressMsg); ok {
-		switch k.String() {
-		case "g", "home":
-			p.GotoTop()
-			return nil, false
-		case "G", "end":
-			p.GotoBottom()
-			return nil, true
-		}
+	if m, ok := msg.(ScrollbarMsg); ok {
+		p.dragThumb(m)
+		return nil, follow && p.AtBottom()
+	}
+	if jumped, toBottom := p.jump(msg); jumped {
+		return nil, toBottom
 	}
 	var cmd tea.Cmd
 	p.viewport, cmd = p.viewport.Update(msg)
 	p.scrollTo(p.YOffset())
 	return cmd, follow && p.AtBottom()
+}
+
+// jump goes to the top or bottom for g/G and home/end, and reports
+// whether msg was one of those keys and whether it went to the bottom.
+func (p *Pager) jump(msg tea.Msg) (jumped, toBottom bool) {
+	k, ok := msg.(tea.KeyPressMsg)
+	if !ok {
+		return false, false
+	}
+	switch k.String() {
+	case "g", "home":
+		p.GotoTop()
+		return true, false
+	case "G", "end":
+		p.GotoBottom()
+		return true, true
+	default:
+		return false, false
+	}
 }
 
 // View renders the lines on screen, coloring those not colored already.
@@ -132,4 +154,59 @@ func (p Pager) View(h Highlighter) string {
 		})
 	}
 	return v.View()
+}
+
+// thumb returns where a scrollbar thumb goes on a track of n rows: its first
+// row and its size, in proportion to how much of the lines is on screen,
+// and at least one row. Its size is 0 when all the lines fit on screen.
+func (p *Pager) thumb(n int) (start, size int) {
+	total, shown := p.lines.Len(), p.viewport.Height()
+	if total <= max(shown, 0) || n <= 0 {
+		return 0, 0
+	}
+	size = max(1, n*shown/total)
+	start = int(math.Round(float64(n-size) * p.ScrollPercent()))
+	return start, size
+}
+
+// ScrollbarMsg drags a pager's thumb to Row of its track, Rows high. Press
+// starts a drag: one pressed on the thumb holds it where it was pressed,
+// one pressed elsewhere on the track by its middle.
+type ScrollbarMsg struct {
+	Row, Rows int
+	Press     bool
+}
+
+func (p *Pager) dragThumb(m ScrollbarMsg) {
+	start, size := p.thumb(m.Rows)
+	if size == 0 || size == m.Rows {
+		return
+	}
+	if m.Press {
+		p.grab = grabRow(m.Row-start, size)
+	}
+	start = max(0, min(m.Row-p.grab, m.Rows-size))
+	p.scrollTo(int(math.Round(float64(start*p.maxYOffset()) / float64(m.Rows-size))))
+}
+
+// grabRow returns the row of a thumb, size rows high, that a press row
+// rows below its top holds it by: that row, or its middle for a press off
+// the thumb.
+func grabRow(row, size int) int {
+	if row < 0 || row >= size {
+		return size / 2
+	}
+	return row
+}
+
+// DrawScrollbar draws a thumb in style over the right border of box, a
+// panel drawn with a border, showing where the view is in the lines.
+func (p *Pager) DrawScrollbar(box string, style lipgloss.Style) string {
+	rows := strings.Split(box, "\n")
+	start, size := p.thumb(len(rows) - 2)
+	for row := start + 1; row <= start+size; row++ {
+		w := ansi.StringWidth(rows[row])
+		rows[row] = ansi.Truncate(rows[row], w-1, "") + style.Render("█")
+	}
+	return strings.Join(rows, "\n")
 }
