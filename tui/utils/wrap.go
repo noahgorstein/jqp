@@ -18,8 +18,7 @@ type Lines struct {
 }
 
 // Append wraps text to width and adds its lines, so a panel that grows only
-// wraps the text that is new. Only lines wider than width are wrapped;
-// measuring the rest is much cheaper.
+// wraps the text that is new. Only lines wider than width are wrapped.
 func (l *Lines) Append(text string, width int, h Highlighter) {
 	text = strings.TrimSuffix(text, "\n")
 	// The replacer always copies, so only use it when needed: lines that
@@ -37,8 +36,8 @@ func (l *Lines) Append(text string, width int, h Highlighter) {
 }
 
 // tooWide reports whether line needs wrapping at width, where 0 means no
-// wrapping. A line is never wider than its length in bytes, so short lines
-// need no measuring.
+// wrapping. Measured by grapheme, as ansi.StringWidth does, a line is never
+// wider than its length in bytes, so short lines need no measuring.
 func tooWide(line string, width int) bool {
 	return width > 0 && len(line) > width && ansi.StringWidth(line) > width
 }
