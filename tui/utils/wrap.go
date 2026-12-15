@@ -15,7 +15,13 @@ type Lines struct {
 	Text []string
 	// colored is set for lines colored already.
 	colored []bool
+	// cont is set for lines that continue the line above, wrapped from it.
+	cont []bool
 }
+
+// longLine is the length past which an unwrapped line is colored once, as
+// it is added, rather than each time it is shown.
+const longLine = 1000
 
 // Append wraps text to width and adds its lines, so a panel that grows only
 // wraps the text that is new. Only lines wider than width are wrapped.
@@ -27,11 +33,18 @@ func (l *Lines) Append(text string, width int, h Highlighter) {
 		text = strings.NewReplacer("\r\n", "\n", "\t", "    ").Replace(text)
 	}
 	for line := range strings.SplitSeq(text, "\n") {
-		if tooWide(line, width) {
-			l.addWrapped(h.Line(line), width)
-		} else {
-			l.add(line, false)
-		}
+		l.addLine(line, width, h)
+	}
+}
+
+func (l *Lines) addLine(line string, width int, h Highlighter) {
+	switch {
+	case tooWide(line, width):
+		l.addWrapped(h.Line(line), width)
+	case width == 0 && len(line) > longLine:
+		l.add(h.Line(line), true, false)
+	default:
+		l.add(line, false, false)
 	}
 }
 
@@ -45,19 +58,45 @@ func tooWide(line string, width int) bool {
 // addWrapped adds a colored line too wide for width as the lines it wraps
 // to.
 func (l *Lines) addWrapped(colored string, width int) {
+	cont := false
 	for piece := range strings.SplitSeq(lipgloss.Wrap(colored, width, ""), "\n") {
-		l.add(piece, true)
+		l.add(piece, true, cont)
+		cont = true
 	}
 }
 
-func (l *Lines) add(line string, colored bool) {
+func (l *Lines) add(line string, colored, cont bool) {
 	l.Text = append(l.Text, line)
 	l.colored = append(l.colored, colored)
+	l.cont = append(l.cont, cont)
 }
 
 // Drop removes the first n lines.
 func (l *Lines) Drop(n int) {
-	l.Text, l.colored = l.Text[n:], l.colored[n:]
+	l.Text, l.colored, l.cont = l.Text[n:], l.colored[n:], l.cont[n:]
+}
+
+// source returns which line of the text, before wrapping, line i is from.
+func (l Lines) source(i int) int {
+	n := -1
+	for _, cont := range l.cont[:min(i+1, len(l.cont))] {
+		if !cont {
+			n++
+		}
+	}
+	return max(n, 0)
+}
+
+// wrapped returns the first line wrapped from line n of the text.
+func (l Lines) wrapped(n int) int {
+	for i, cont := range l.cont {
+		if !cont {
+			if n--; n < 0 {
+				return i
+			}
+		}
+	}
+	return len(l.cont)
 }
 
 // Len returns the number of lines.

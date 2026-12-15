@@ -90,3 +90,19 @@ func TestQueryEndWaitsForShownInput(t *testing.T) {
 		t.Fatalf("QueryEnd %d, End %d; want queries to stop where shown input ends", b.QueryEnd(), b.End())
 	}
 }
+
+func TestWrapToggle(t *testing.T) {
+	b, _ := New("STDIN", theme.Theme{}, 2, 0)
+	b.SetSize(40, 20)
+	line := `{"msg":"` + strings.Repeat("word ", 30) + `"}` + "\n"
+	add(t, &b, line)
+	if b.lines.Len() <= 3 {
+		t.Fatal("want the long line wrapped at first")
+	}
+	b.SetWrap(false)
+	add(t, &b, line)
+	// Each line is indented to 3 rows: {, "msg", }.
+	if b.lines.Len() != 6 || b.segments[0].lines != 3 {
+		t.Fatalf("got %d rows (first segment says %d); want 3 a line, none wrapped", b.lines.Len(), b.segments[0].lines)
+	}
+}

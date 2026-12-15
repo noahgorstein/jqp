@@ -2,6 +2,7 @@ package utils
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -130,5 +131,68 @@ func TestScrollbarDrag(t *testing.T) {
 	empty.SetSize(40, -1)
 	if _, size := empty.thumb(5); size != 0 {
 		t.Errorf("thumb size %d with no lines and no room; want none", size)
+	}
+}
+
+func TestSidewaysStaysOnShorterLines(t *testing.T) {
+	var l Lines
+	l.Append(strings.Repeat("long"+strings.Repeat("x", 500)+"\n", 10)+strings.Repeat("short line and more text\n", 200), 0, NewHighlighter(nil))
+	p := NewPager("")
+	p.SetSize(20, 10)
+	p.SetLines(l, 0, false)
+	for range 50 {
+		p.Update(tea.KeyPressMsg{Code: tea.KeyRight}, false)
+	}
+	p.scrollTo(150)
+	if v := ansi.Strip(p.View(NewHighlighter(nil))); !strings.Contains(v, "text") {
+		t.Fatalf("scrolled far right, then down to shorter lines: want their ends in view, got\n%s", v)
+	}
+	if _, size := p.sideThumb(18); size == 0 {
+		t.Error("want a sideways thumb while the lines are scrolled sideways")
+	}
+}
+
+func TestWideCharactersCutAtLeftEdge(t *testing.T) {
+	var l Lines
+	l.Append(strings.Repeat(strings.Repeat("日本", 60)+"\n", 20), 0, NewHighlighter(nil))
+	p := NewPager("")
+	p.SetSize(21, 10)
+	p.SetLines(l, 0, false)
+	for x := 1; x <= 4; x++ {
+		p.viewport.SetXOffset(x)
+		rows := strings.Split(p.View(NewHighlighter(nil)), "\n")
+		if widest := slices.Max(widths(rows)); len(rows) != 10 || widest > 21 {
+			t.Fatalf("scrolled %d columns: %d rows, up to %d wide; want 10 rows, at most 21 wide", x, len(rows), widest)
+		}
+	}
+}
+
+func widths(rows []string) []int {
+	w := make([]int, len(rows))
+	for i, row := range rows {
+		w[i] = ansi.StringWidth(row)
+	}
+	return w
+}
+
+func TestRewrapKeepsPlace(t *testing.T) {
+	var text strings.Builder
+	for i := range 60 {
+		fmt.Fprintf(&text, "item%02d %s\n", i, strings.Repeat("y ", 100))
+	}
+	wrapped := func(width int) Lines {
+		var l Lines
+		l.Append(text.String(), width, NewHighlighter(nil))
+		return l
+	}
+	p := NewPager("")
+	p.SetSize(40, 10)
+	p.SetLines(wrapped(40), 0, false)
+	p.scrollTo(wrapped(40).wrapped(20) + 2)
+	for _, width := range []int{0, 40, 25} {
+		p.Rewrap(wrapped(width), false)
+		if top := ansi.Strip(p.lines.Text[p.YOffset()]); !strings.HasPrefix(top, "item20") {
+			t.Fatalf("rewrapped to width %d: top line %q; want item20's first line", width, top)
+		}
 	}
 }

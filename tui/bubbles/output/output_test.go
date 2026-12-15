@@ -65,3 +65,63 @@ func TestEmptyChunkAddsNoLine(t *testing.T) {
 		t.Fatalf("lines %q after reflow; want the empty chunk still to add no line", b.lines.Text)
 	}
 }
+
+// unwrapped returns a 40-wide panel showing two lines too long for it,
+// not wrapped, and how many rows one of them takes wrapped.
+func unwrapped() (b Bubble, wrapped int) {
+	long := "start" + strings.Repeat("x", 100) + "end\n"
+	b = New(theme.Theme{})
+	b.SetSize(40, 20)
+	b.AppendContent(long)
+	wrapped = b.lines.Len()
+	b.SetWrap(false)
+	b.AppendContent(long)
+	return b, wrapped
+}
+
+func shows(b Bubble, s string) bool { return strings.Contains(ansi.Strip(b.View()), s) }
+
+func TestUnwrappedLinesScrollSideways(t *testing.T) {
+	b, _ := unwrapped()
+	b.SetSize(60, 20)
+	b.Reflow()
+	if b.lines.Len() != 2 || shows(b, "end") {
+		t.Fatalf("%d lines; want 2 lines cut at the panel's edge, even after a resize", b.lines.Len())
+	}
+	if b = press(b, tea.KeyPressMsg{Code: tea.KeyRight}); shows(b, "start") {
+		t.Fatal("want → to scroll the lines sideways")
+	}
+}
+
+func TestWrapAgainScrollsBack(t *testing.T) {
+	b, wrapped := unwrapped()
+	b = press(b, tea.KeyPressMsg{Code: tea.KeyRight})
+	b.SetWrap(true)
+	if b.lines.Len() != 2*wrapped || !shows(b, "start") {
+		t.Fatalf("%d lines; want %d, wrapped again and scrolled back to the start", b.lines.Len(), 2*wrapped)
+	}
+}
+
+// sideThumb returns where the sideways thumb is on the bottom border, or -1.
+func sideThumb(b Bubble) int {
+	rows := strings.Split(ansi.Strip(b.View()), "\n")
+	return strings.Index(rows[len(rows)-1], "▄")
+}
+
+func TestSideThumbFollowsScroll(t *testing.T) {
+	b, _ := unwrapped()
+	if at := sideThumb(b); at != 3 {
+		t.Fatalf("thumb at byte %d; want it at the bottom border's start", at)
+	}
+	start := sideThumb(b)
+	for range 30 {
+		b = press(b, tea.KeyPressMsg{Code: tea.KeyRight})
+	}
+	if sideThumb(b) <= start {
+		t.Fatal("want the thumb to move right as the lines scroll right")
+	}
+	b.SetWrap(true)
+	if sideThumb(b) != -1 {
+		t.Fatal("want no sideways thumb when lines wrap")
+	}
+}

@@ -74,6 +74,10 @@ You can provide the input JSON or NDJSON either through a file or via standard i
 		viper.SetDefault(configKeysName.mouse, true)
 		mouse := viper.GetBool(configKeysName.mouse)
 
+		// lineWrap wraps long lines; off, they are cut at the panel's edge. ctrl+o
+		// toggles it.
+		viper.SetDefault(configKeysName.lineWrap, true)
+
 		// maxLines bounds memory for long NDJSON streams on stdin by keeping
 		// only the newest lines. The flag takes precedence over the config file.
 		if !cmd.Flags().Changed(flagsName.maxLines) && viper.IsSet(configKeysName.maxLines) {
@@ -100,6 +104,7 @@ You can provide the input JSON or NDJSON either through a file or via standard i
 		if err != nil {
 			return err
 		}
+		bubble.SetWrap(viper.GetBool(configKeysName.lineWrap))
 		m, err := tea.NewProgram(bubble).Run()
 		if err != nil {
 			return err
@@ -165,6 +170,7 @@ var configKeysName = struct {
 	styleOverrides string
 	indent         string
 	mouse          string
+	lineWrap       string
 	maxLines       string
 }{
 	maxLines:       "maxLines",
@@ -173,6 +179,7 @@ var configKeysName = struct {
 	styleOverrides: "theme.styleOverrides",
 	indent:         "indent",
 	mouse:          "mouse",
+	lineWrap:       "lineWrap",
 }
 
 var cfgFile string
