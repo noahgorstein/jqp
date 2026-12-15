@@ -43,6 +43,16 @@ type Theme struct {
 	ChromaStyle *chroma.Style
 }
 
+// Thumb returns the color of a panel's scrollbar thumb, for a panel with
+// border color border: the secondary color on the focused panel, whose
+// border is primary, and the border's color on the others.
+func (t Theme) Thumb(border color.Color) color.Color {
+	if border == t.Primary {
+		return t.Secondary
+	}
+	return border
+}
+
 func getDefaultTheme() Theme {
 	theme := Theme{
 		Primary:     BLUE,

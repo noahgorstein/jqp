@@ -108,20 +108,36 @@ func (p *Pager) Width() int {
 // top or bottom. It reports whether the pager should follow new lines: only
 // after G/end, until it is scrolled up again.
 func (p *Pager) Update(msg tea.Msg, follow bool) (tea.Cmd, bool) {
-	if k, ok := msg.(tea.KeyPressMsg); ok {
-		switch k.String() {
-		case "g", "home":
-			p.GotoTop()
-			return nil, false
-		case "G", "end":
-			p.GotoBottom()
-			return nil, true
-		}
+	if m, ok := msg.(ScrollbarMsg); ok {
+		p.dragThumb(m)
+		return nil, follow && p.AtBottom()
+	}
+	if jumped, toBottom := p.jump(msg); jumped {
+		return nil, toBottom
 	}
 	var cmd tea.Cmd
 	p.viewport, cmd = p.viewport.Update(msg)
 	p.scrollTo(p.YOffset())
 	return cmd, follow && p.AtBottom()
+}
+
+// jump goes to the top or bottom for g/G and home/end, and reports
+// whether msg was one of those keys and whether it went to the bottom.
+func (p *Pager) jump(msg tea.Msg) (jumped, toBottom bool) {
+	k, ok := msg.(tea.KeyPressMsg)
+	if !ok {
+		return false, false
+	}
+	switch k.String() {
+	case "g", "home":
+		p.GotoTop()
+		return true, false
+	case "G", "end":
+		p.GotoBottom()
+		return true, true
+	default:
+		return false, false
+	}
 }
 
 // View renders the lines on screen, coloring those not colored already.
@@ -151,6 +167,19 @@ func (p *Pager) thumb(n int) (start, size int) {
 	return start, size
 }
 
+// ScrollbarMsg scrolls a pager so its thumb is centered on Row of its
+// track, Rows high, as when the thumb is dragged there.
+type ScrollbarMsg struct{ Row, Rows int }
+
+func (p *Pager) dragThumb(m ScrollbarMsg) {
+	_, size := p.thumb(m.Rows)
+	if size == 0 || size == m.Rows {
+		return
+	}
+	start := max(0, min(m.Row-size/2, m.Rows-size))
+	p.scrollTo(int(math.Round(float64(start*p.maxYOffset()) / float64(m.Rows-size))))
+}
+
 // DrawScrollbar draws a thumb in style over the right border of box, a
 // panel drawn with a border, showing where the view is in the lines.
 func (p *Pager) DrawScrollbar(box string, style lipgloss.Style) string {
@@ -158,7 +187,7 @@ func (p *Pager) DrawScrollbar(box string, style lipgloss.Style) string {
 	start, size := p.thumb(len(rows) - 2)
 	for row := start + 1; row <= start+size; row++ {
 		w := ansi.StringWidth(rows[row])
-		rows[row] = ansi.Truncate(rows[row], w-1, "") + style.Render("┃")
+		rows[row] = ansi.Truncate(rows[row], w-1, "") + style.Render("█")
 	}
 	return strings.Join(rows, "\n")
 }

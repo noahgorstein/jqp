@@ -57,6 +57,9 @@ type Bubble struct {
 	gen int
 	// scan decides the input's format.
 	scan formatScan
+	// dragging is the panel whose scrollbar is being dragged, if dragOn.
+	dragging state.State
+	dragOn   bool
 }
 
 // New returns a playground that reads input in the background. maxLines caps

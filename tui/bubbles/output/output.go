@@ -19,6 +19,7 @@ type Bubble struct {
 	lines  utils.Lines
 	// highlighter colors the lines on screen.
 	highlighter utils.Highlighter
+	theme       theme.Theme
 	follow      bool
 	// failed counts input lines the query failed on, shown in the label.
 	failed int
@@ -43,6 +44,7 @@ func New(jqtheme theme.Theme) Bubble {
 		pager:  utils.NewPager(""),
 
 		highlighter: utils.NewHighlighter(jqtheme.ChromaStyle),
+		theme:       jqtheme,
 	}
 	return b
 }
@@ -146,7 +148,7 @@ func (b Bubble) View() string {
 	footer := lipgloss.PlaceHorizontal(b.pager.Width(), lipgloss.Right, info)
 	content := lipgloss.JoinVertical(lipgloss.Left, b.pager.View(b.highlighter), footer)
 
-	thumb := lipgloss.NewStyle().Foreground(b.Styles.containerStyle.GetBorderRightForeground())
+	thumb := lipgloss.NewStyle().Foreground(b.theme.Thumb(b.Styles.containerStyle.GetBorderRightForeground()))
 	return b.pager.DrawScrollbar(b.Styles.containerStyle.Render(content), thumb)
 }
 

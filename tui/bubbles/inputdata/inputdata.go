@@ -105,7 +105,7 @@ func (b Bubble) View() string {
 	footer := lipgloss.PlaceHorizontal(b.pager.Width(), lipgloss.Right, info)
 	content := lipgloss.JoinVertical(lipgloss.Left, b.pager.View(b.highlighter), footer)
 
-	thumb := lipgloss.NewStyle().Foreground(b.styles.containerStyle.GetBorderRightForeground())
+	thumb := lipgloss.NewStyle().Foreground(b.theme.Thumb(b.styles.containerStyle.GetBorderRightForeground()))
 	return b.pager.DrawScrollbar(b.styles.containerStyle.Render(content), thumb)
 }
 
