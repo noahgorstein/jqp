@@ -107,6 +107,7 @@ func (b *Bubble) handleInput(msg inputMsg, cmds *[]tea.Cmd) {
 	b.dropLongLine()
 	if len(ready) == 0 {
 		b.keepReading(cmds)
+		b.catchUp(cmds)
 		return
 	}
 	*cmds = append(*cmds, b.inputdata.Append(ready, b.isJSONLines))

@@ -92,7 +92,7 @@ func (b *Bubble) handleQueryResultMsg(msg queryResultMsg, cmds *[]tea.Cmd) {
 	b.cancel = nil
 	defer b.catchUp(cmds)
 	if msg.err != nil {
-		if msg.from > 0 {
+		if msg.background() {
 			b.queriedTo = msg.to
 		}
 		b.handleErrorMsg(errorMsg{error: msg.err}, cmds)
@@ -101,7 +101,7 @@ func (b *Bubble) handleQueryResultMsg(msg queryResultMsg, cmds *[]tea.Cmd) {
 	b.query, b.queriedTo = msg.query, msg.to
 	b.showResults(msg)
 	// Results for new lines are added without moving focus or scrolling.
-	if msg.from > 0 {
+	if msg.background() {
 		return
 	}
 	b.state = state.Query
@@ -110,14 +110,16 @@ func (b *Bubble) handleQueryResultMsg(msg queryResultMsg, cmds *[]tea.Cmd) {
 }
 
 // showResults replaces the results with a new query's, or adds results for
-// new lines, then drops those for input no longer kept.
+// new lines, then drops those for input no longer kept. If that dropped
+// them all, querying fell behind the input.
 func (b *Bubble) showResults(msg queryResultMsg) {
 	if msg.from == 0 {
-		b.results, b.resultChunks, b.failed = nil, nil, 0
+		b.results, b.resultChunks, b.failed, b.skippedTo = nil, nil, 0, 0
 		b.output.Clear()
 	}
 	b.addResults(msg.parts)
 	b.dropOldResults()
+	b.behind = b.behind || msg.to <= b.inputdata.Base()
 }
 
 // addResults adds results after the ones shown, one output chunk per part.
@@ -289,7 +291,7 @@ func (b *Bubble) executeQuery(cmds *[]tea.Cmd) {
 	query := b.queryinput.GetInputValue()
 	b.queryinput.RotateHistory()
 	b.state = state.Running
-	b.runQuery(cmds, query, 0)
+	b.runQuery(cmds, query, 0, false)
 }
 
 // dropOldResults drops results whose input lines were all dropped.
@@ -306,23 +308,51 @@ func (b *Bubble) dropOldResults() {
 // catchUp runs the shown results' query on NDJSON lines read since they were
 // made. While a query runs it waits: that query's result calls it again.
 func (b *Bubble) catchUp(cmds *[]tea.Cmd) {
-	if b.cancel == nil && b.query != "" && b.isJSONLines && b.queriedTo < b.inputdata.QueryEnd() {
-		b.runQuery(cmds, b.query, b.queriedTo)
+	if b.cancel == nil && b.query != "" && b.isJSONLines {
+		b.queryNewLines(cmds)
 	}
+}
+
+// queryNewLines queries the lines past the shown results. Once lines it
+// skipped are all read, it queries all the input again to fill them in.
+func (b *Bubble) queryNewLines(cmds *[]tea.Cmd) {
+	switch {
+	case b.queriedTo < b.inputdata.QueryEnd():
+		b.runQuery(cmds, b.query, b.catchUpFrom(), false)
+	case b.skippedTo > b.inputdata.Base() && b.inputDone:
+		b.skippedTo = 0
+		b.runQuery(cmds, b.query, 0, true)
+	default:
+	}
+}
+
+// catchUpFrom is where the next catch-up starts: where the last one ended or,
+// while results are dropped with their input before they're shown, at the
+// newest part of the input, skipping the lines before it.
+func (b *Bubble) catchUpFrom() int {
+	ends := b.inputdata.PartEnds()
+	if !b.behind || len(ends) < 2 || ends[len(ends)-2] <= b.queriedTo {
+		b.behind = false
+		return b.queriedTo
+	}
+	from := ends[len(ends)-2]
+	b.skippedTo = from
+	return from
 }
 
 // runQuery cancels any query still running, so an older result can't
 // replace a newer one, and starts query on the input from byte offset from
 // on. NDJSON lines are queried one by one, so results for new
-// lines can be added to the ones already shown.
-func (b *Bubble) runQuery(cmds *[]tea.Cmd, query string, from int) {
+// lines can be added to the ones already shown. A refill reruns the shown
+// query on all the input without moving focus.
+func (b *Bubble) runQuery(cmds *[]tea.Cmd, query string, from int, refill bool) {
 	if b.cancel != nil {
 		b.cancel()
 	}
 	b.gen++
 	var ctx context.Context
 	ctx, b.cancel = context.WithCancel(context.Background())
-	*cmds = append(*cmds, b.executeQueryCommand(ctx, query, from))
+	*cmds = append(*cmds, b.executeQueryCommand(ctx, query, from, refill))
 }
 
 func (b *Bubble) handleEnter(cmds *[]tea.Cmd) {

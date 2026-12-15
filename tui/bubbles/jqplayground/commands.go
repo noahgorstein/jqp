@@ -31,12 +31,19 @@ type queryResultMsg struct {
 	parts         []resultPart
 	query         string
 	from, to, gen int
-	err           error
+	// refill is set for a rerun of the shown query to fill in lines that
+	// catching up skipped.
+	refill bool
+	err    error
 	// failed counts NDJSON lines the query failed on, and lineErr is the
 	// first such error; results from the other lines are kept, as jq does.
 	failed  int
 	lineErr error
 }
+
+// background reports whether the query ran to keep the shown results up to
+// date, rather than being run by the user.
+func (m queryResultMsg) background() bool { return m.from > 0 || m.refill }
 
 // resultPart is the results for the input up to offset to, raw and
 // indented.
@@ -153,12 +160,12 @@ func runQueryOnInput(ctx context.Context, query *gojq.Query, data []byte, isJSON
 // executeQueryCommand runs query on the input from byte offset from on,
 // each part of the input on its own. A query that is canceled, by ctrl+c or
 // a newer query, returns no message.
-func (b *Bubble) executeQueryCommand(ctx context.Context, query string, from int) tea.Cmd {
+func (b *Bubble) executeQueryCommand(ctx context.Context, query string, from int, refill bool) tea.Cmd {
 	isJSONLines := b.isJSONLines
 	indent := b.indent
 	data, base := b.inputdata.GetInputJSON(), b.inputdata.Base()
 	data = data[:b.inputdata.QueryEnd()-base]
-	msg := queryResultMsg{query: query, from: from, to: base + len(data), gen: b.gen}
+	msg := queryResultMsg{query: query, from: from, to: base + len(data), gen: b.gen, refill: refill}
 	pieces := splitInput(data, base, max(from, base), b.inputdata.PartEnds())
 	return func() tea.Msg {
 		if !msg.run(ctx, pieces, isJSONLines, indent) {

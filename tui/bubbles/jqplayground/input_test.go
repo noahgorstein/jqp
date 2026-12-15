@@ -158,7 +158,7 @@ func TestStaleResultsIgnored(t *testing.T) {
 	b := newReady(t, true)
 	b.results = []byte("old\n")
 	var cmds []tea.Cmd
-	b.runQuery(&cmds, ".a", 0)
+	b.runQuery(&cmds, ".a", 0, false)
 	b.handleCtrlC(&cmds)
 	b = update(t, b, withGen(result("canceled\n", 0, 0), b.gen-1))
 	if string(b.results) != "old\n" {
@@ -170,7 +170,7 @@ func TestFailedQueryKeepsShownQuery(t *testing.T) {
 	b := newReady(t, true)
 	b.query, b.queriedTo, b.results = ".a", 8, []byte("1\n")
 	var cmds []tea.Cmd
-	b.runQuery(&cmds, ".[", 0)
+	b.runQuery(&cmds, ".[", 0, false)
 	b = update(t, b, queryResultMsg{query: ".[", err: errors.New("bad query"), gen: b.gen})
 	if b.query != ".a" || b.queriedTo != 8 || string(b.results) != "1\n" {
 		t.Fatalf("query %q to %d, results %q; want the shown results and their query kept", b.query, b.queriedTo, b.results)
@@ -199,7 +199,7 @@ func TestCtrlCResumesCatchUp(t *testing.T) {
 	b = update(t, b, inputMsg{data: []byte("{\"a\":1}\n{\"a\":2}\n")})
 	b.query, b.queriedTo, b.state = ".a", 8, state.Running
 	var cmds []tea.Cmd
-	b.runQuery(&cmds, ".b", 0)
+	b.runQuery(&cmds, ".b", 0, false)
 	cmds = nil
 	b.handleCtrlC(&cmds)
 	if len(cmds) != 1 || b.cancel == nil {
@@ -318,7 +318,7 @@ func TestResultsSplitAtInputParts(t *testing.T) {
 		b = update(t, b, content(batch, 2))
 	}
 	var cmds []tea.Cmd
-	b.runQuery(&cmds, ".a", 0)
+	b.runQuery(&cmds, ".a", 0, false)
 	b = update(t, b, cmds[0]())
 	if len(b.resultChunks) != 2 || string(b.results) != "0\n1\n2\n3\n" {
 		t.Fatalf("chunks %v, results %q; want one chunk per input part", b.resultChunks, b.results)
@@ -420,4 +420,60 @@ func TestQueryRunsOnEachLine(t *testing.T) {
 			t.Errorf("%q: results %q, err %v; want %q, %s", tt.input, got, err, tt.want, tt.err)
 		}
 	}
+}
+
+// behindBubble returns a playground whose catch-up queries fell behind: the
+// input moved on to 32-64 while the catch-up for 16-32 ran. It returns the
+// next catch-up's result, for the newest part of the input.
+func behindBubble(t *testing.T) (Bubble, queryResultMsg) {
+	t.Helper()
+	b, err := New(strings.NewReader(""), "STDIN", "", theme.Theme{}, 0, 4, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b = update(t, b, tea.WindowSizeMsg{Width: 80, Height: 24})
+	b = update(t, b, inputMsg{data: lines(2)})
+	b = update(t, b, content(lines(2), 2))
+	b = update(t, b, withQuery(result("1\n1\n", 0, 16), ".a"))
+	for range 3 {
+		b = update(t, b, inputMsg{data: lines(2)})
+		b = update(t, b, content(lines(2), 2))
+	}
+	var cmds []tea.Cmd
+	b.handleQueryResultMsg(withGen(withQuery(result("1\n1\n", 16, 32), ".a"), b.gen), &cmds)
+	return b, runCmd(t, cmds)
+}
+
+func TestCatchUpSkipsAheadWhenBehind(t *testing.T) {
+	b, got := behindBubble(t)
+	if got.from != 48 || b.skippedTo != 48 {
+		t.Fatalf("catch-up from %d, skipped to %d; want only the newest part, 48-64, queried", got.from, b.skippedTo)
+	}
+}
+
+func TestSkippedLinesFilledInAtEnd(t *testing.T) {
+	b, got := behindBubble(t)
+	b.state = state.Input
+	var cmds []tea.Cmd
+	b.handleQueryResultMsg(got, &cmds)
+	cmds = nil
+	b.handleInput(inputMsg{eof: true}, &cmds)
+	got = runCmd(t, cmds)
+	b.handleQueryResultMsg(got, &cmds)
+	if !got.refill || string(b.results) != "1\n1\n1\n1\n" || b.state != state.Input {
+		t.Fatalf("refill %v, results %q, state %v; want the skipped lines filled in at the end, focus kept", got.refill, b.results, b.state)
+	}
+}
+
+// runCmd runs the last command and returns its query result.
+func runCmd(t *testing.T, cmds []tea.Cmd) queryResultMsg {
+	t.Helper()
+	if len(cmds) == 0 {
+		t.Fatal("want a query")
+	}
+	got, ok := cmds[len(cmds)-1]().(queryResultMsg)
+	if !ok {
+		t.Fatal("want a query result")
+	}
+	return got
 }

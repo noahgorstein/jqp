@@ -53,6 +53,11 @@ type Bubble struct {
 	// offset they cover up to; new NDJSON lines past it get the same query.
 	query     string
 	queriedTo int
+	// behind is set once query results were dropped with their input before
+	// they were shown, so catching up queries only the newest lines, and
+	// skippedTo is where the lines it skipped end.
+	behind    bool
+	skippedTo int
 	// gen numbers query runs; only the latest run's results are used.
 	gen int
 	// scan decides the input's format.
