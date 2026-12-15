@@ -465,6 +465,17 @@ func TestSkippedLinesFilledInAtEnd(t *testing.T) {
 	}
 }
 
+func TestNoFillInBeforeLastInputShows(t *testing.T) {
+	b, got := behindBubble(t)
+	var cmds []tea.Cmd
+	b.handleInput(inputMsg{data: lines(2), eof: true}, &cmds)
+	cmds = nil
+	b.handleQueryResultMsg(got, &cmds)
+	if len(cmds) > 0 {
+		t.Fatal("input ended but its last lines aren't shown yet: want the fill-in to wait for them")
+	}
+}
+
 // runCmd runs the last command and returns its query result.
 func runCmd(t *testing.T, cmds []tea.Cmd) queryResultMsg {
 	t.Helper()

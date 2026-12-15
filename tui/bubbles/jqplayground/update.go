@@ -313,17 +313,23 @@ func (b *Bubble) catchUp(cmds *[]tea.Cmd) {
 	}
 }
 
-// queryNewLines queries the lines past the shown results. Once lines it
-// skipped are all read, it queries all the input again to fill them in.
+// queryNewLines queries the lines past the shown results, or all the input
+// again to fill in lines it skipped.
 func (b *Bubble) queryNewLines(cmds *[]tea.Cmd) {
 	switch {
 	case b.queriedTo < b.inputdata.QueryEnd():
 		b.runQuery(cmds, b.query, b.catchUpFrom(), false)
-	case b.skippedTo > b.inputdata.Base() && b.inputDone:
+	case b.needsFillIn():
 		b.skippedTo = 0
 		b.runQuery(cmds, b.query, 0, true)
 	default:
 	}
+}
+
+// needsFillIn reports whether lines that catching up skipped are still
+// kept, and the input has ended and is all shown, so they can be filled in.
+func (b Bubble) needsFillIn() bool {
+	return b.skippedTo > b.inputdata.Base() && b.inputDone && b.inputdata.QueryEnd() == b.inputdata.End()
 }
 
 // catchUpFrom is where the next catch-up starts: where the last one ended or,
