@@ -28,12 +28,19 @@ func (l *Lines) Append(text string, width int, h Highlighter) {
 		text = strings.NewReplacer("\r\n", "\n", "\t", "    ").Replace(text)
 	}
 	for line := range strings.SplitSeq(text, "\n") {
-		if width > 0 && ansi.StringWidth(line) > width {
+		if tooWide(line, width) {
 			l.addWrapped(h.Line(line), width)
 		} else {
 			l.add(line, false)
 		}
 	}
+}
+
+// tooWide reports whether line needs wrapping at width, where 0 means no
+// wrapping. A line is never wider than its length in bytes, so short lines
+// need no measuring.
+func tooWide(line string, width int) bool {
+	return width > 0 && len(line) > width && ansi.StringWidth(line) > width
 }
 
 // addWrapped adds a colored line too wide for width as the lines it wraps
