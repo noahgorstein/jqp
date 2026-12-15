@@ -10,11 +10,13 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/alecthomas/chroma/v2"
+	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
 	"github.com/noahgorstein/jqp/tui/bubbles/jqplayground"
 	"github.com/noahgorstein/jqp/tui/theme"
+	"github.com/noahgorstein/jqp/tui/utils"
 )
 
 var rootCmd = &cobra.Command{
@@ -26,7 +28,8 @@ var rootCmd = &cobra.Command{
 You can use it to run jq queries interactively. If no query is provided, the interface will prompt you for one.
 
 The command accepts an optional query argument which will be executed against the input JSON or newline-delimited JSON (NDJSON). 
-You can provide the input JSON or NDJSON either through a file or via standard input (stdin).`,
+You can provide the input JSON or NDJSON either through a file or via standard input (stdin).
+When standard output (stdout) is piped or redirected, set printResults in the config file to write the query's results to it when you quit.`,
 	Args:         cobra.MaximumNArgs(1),
 	SilenceUsage: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -105,12 +108,27 @@ You can provide the input JSON or NDJSON either through a file or via standard i
 			return err
 		}
 		bubble.SetWrap(viper.GetBool(configKeysName.lineWrap))
-		m, err := tea.NewProgram(bubble).Run()
+		// With stdout piped or redirected, the UI is drawn on the terminal, and
+		// with printResults set the results are written to stdout on exit.
+		var opts []tea.ProgramOption
+		var results io.Writer
+		if !term.IsTerminal(os.Stdout.Fd()) {
+			if viper.GetBool(configKeysName.printResults) {
+				results = os.Stdout
+			}
+			tty, err := utils.OpenTerminal()
+			if err != nil {
+				return fmt.Errorf("stdout is not a terminal, and the terminal can't be opened to draw on: %w", err)
+			}
+			defer tty.Close()
+			opts = append(opts, tea.WithOutput(tty))
+		}
+		m, err := tea.NewProgram(bubble, opts...).Run()
 		if err != nil {
 			return err
 		}
-		if m, ok := m.(jqplayground.Bubble); ok && m.ExitMessage != "" {
-			return errors.New(m.ExitMessage)
+		if m, ok := m.(jqplayground.Bubble); ok {
+			return finish(m.ExitMessage, m.Results(), results)
 		}
 		return nil
 	},
@@ -171,6 +189,7 @@ var configKeysName = struct {
 	indent         string
 	mouse          string
 	lineWrap       string
+	printResults   string
 	maxLines       string
 }{
 	maxLines:       "maxLines",
@@ -180,6 +199,7 @@ var configKeysName = struct {
 	indent:         "indent",
 	mouse:          "mouse",
 	lineWrap:       "lineWrap",
+	printResults:   "printResults",
 }
 
 var cfgFile string

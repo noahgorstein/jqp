@@ -71,6 +71,11 @@ type Bubble struct {
 	sideways bool
 }
 
+// Results returns the output of the query whose results are shown.
+func (b Bubble) Results() []byte {
+	return b.results
+}
+
 // New returns a playground that reads input in the background. maxLines caps
 // how many NDJSON lines are kept, dropping the oldest; 0 keeps them all.
 func New(input io.Reader, filename string, query string, jqtheme theme.Theme, indent, maxLines int, mouse bool) (Bubble, error) {

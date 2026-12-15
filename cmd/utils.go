@@ -3,6 +3,7 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 )
 
@@ -31,4 +32,18 @@ func fileExists(filepath string) bool {
 		return false
 	}
 	return !info.IsDir()
+}
+
+// finish reports why the playground exited, if exitMessage says it failed,
+// or else writes its results to out: stdout when they are to be printed,
+// or nil.
+func finish(exitMessage string, results []byte, out io.Writer) error {
+	if exitMessage != "" {
+		return errors.New(exitMessage)
+	}
+	if out == nil {
+		return nil
+	}
+	_, err := out.Write(results)
+	return err
 }
