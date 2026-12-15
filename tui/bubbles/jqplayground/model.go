@@ -49,6 +49,10 @@ type Bubble struct {
 	inLongLine bool
 	inputDone  bool
 	live       bool
+	// paused is set once jqp had to wait for input after the first, as for
+	// a live stream; gotInput once any input arrived.
+	paused   bool
+	gotInput bool
 	// query is the query whose results are shown, and queriedTo the input
 	// offset they cover up to; new NDJSON lines past it get the same query.
 	query     string

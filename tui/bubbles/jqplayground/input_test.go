@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -419,5 +420,43 @@ func TestQueryRunsOnEachLine(t *testing.T) {
 		if got != tt.want || fmt.Sprint(err) != tt.err {
 			t.Errorf("%q: results %q, err %v; want %q, %s", tt.input, got, err, tt.want, tt.err)
 		}
+	}
+}
+
+func TestLiveStreamFollowsAfterText(t *testing.T) {
+	b := newLoading(t)
+	// Mostly text, so the input isn't known to be NDJSON until noJSONAfter
+	// lines arrived; jqp waited only for the second batch.
+	batch := bytes.Repeat([]byte("starting up\nstill starting\n{\"a\":1}\n"), 100)
+	b = update(t, b, inputMsg{data: batch})
+	b = update(t, b, inputMsg{data: batch, idle: true})
+	for range noJSONAfter / 300 {
+		b = update(t, b, inputMsg{data: batch})
+	}
+	if !b.isJSONLines || !b.live {
+		t.Fatalf("NDJSON %v, live %v; want a stream that paused followed once it is known to be NDJSON", b.isJSONLines, b.live)
+	}
+}
+
+func TestReceiveReportsWaiting(t *testing.T) {
+	chunks := make(chan []byte, 1)
+	chunks <- []byte("ready")
+	if _, _, waited := receive(chunks); waited {
+		t.Error("chunk already sent: want no wait")
+	}
+	go func() {
+		time.Sleep(10 * time.Millisecond)
+		chunks <- []byte("later")
+	}()
+	if data, ok, waited := receive(chunks); !waited || !ok || string(data) != "later" {
+		t.Errorf("got %q, ok %v, waited %v; want the later chunk, waited for", data, ok, waited)
+	}
+}
+
+func TestFirstWaitIsNotLive(t *testing.T) {
+	b := newLoading(t)
+	b = update(t, b, inputMsg{data: lines(100), idle: true})
+	if b.live {
+		t.Fatal("waited only for the first input: want it shown from the top, like a file")
 	}
 }
