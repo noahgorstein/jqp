@@ -26,12 +26,11 @@ const maxInputBatch = 4 << 20
 type inputMsg struct {
 	data []byte
 	eof  bool
-	// idle is set when jqp waited at least liveAfter for this input, which a
-	// file never makes it do, but a live stream such as `tail -f` does.
+	// idle is set when jqp had to wait for this input, which a piped file,
+	// read faster than jqp handles it, doesn't make it do, but a live
+	// stream such as `tail -f` does.
 	idle bool
 }
-
-const liveAfter = 50 * time.Millisecond
 
 func (b Bubble) Init() tea.Cmd {
 	go readInput(b.input, b.chunks)
@@ -58,16 +57,25 @@ func readInput(r io.Reader, chunks chan<- []byte) {
 // waitForInput waits for input, then collects more for inputBatchDelay.
 func waitForInput(chunks <-chan []byte) tea.Cmd {
 	return func() tea.Msg {
-		start := time.Now()
-		data, ok := <-chunks
+		data, ok, waited := receive(chunks)
 		if !ok {
 			return inputMsg{eof: true}
 		}
-		idle := time.Since(start) >= liveAfter
 		msg := collectInput(data, chunks)
-		msg.idle = idle
+		msg.idle = waited
 		return msg
 	}
+}
+
+// receive returns the next chunk, and whether it had to wait for it.
+func receive(chunks <-chan []byte) (data []byte, ok, waited bool) {
+	select {
+	case data, ok = <-chunks:
+		return data, ok, false
+	default:
+	}
+	data, ok = <-chunks
+	return data, ok, true
 }
 
 // collectInput adds what arrives on chunks to data until inputBatchDelay
@@ -92,7 +100,7 @@ func collectInput(data []byte, chunks <-chan []byte) inputMsg {
 // example `tail -f app.log | jqp`), leaving out lines that aren't JSON;
 // anything else is shown once the input ends.
 func (b *Bubble) handleInput(msg inputMsg, cmds *[]tea.Cmd) {
-	b.inputDone = msg.eof
+	b.noteInput(msg)
 	b.inputdata.Loading()
 	b.pending = append(b.pending, b.skipLongLine(msg.data)...)
 	ready := b.pending
@@ -284,10 +292,20 @@ func firstLines(data []byte, n int) []byte {
 	return data[:end]
 }
 
-// followIfLive makes both panels follow new input the first time NDJSON
-// arrives after a pause, as in `tail -f app.log | jqp`. Scrolling up stops it.
+// noteInput records whether the input ended, and whether jqp had to wait
+// for it after the first input, which it always waits for.
+func (b *Bubble) noteInput(msg inputMsg) {
+	b.inputDone = msg.eof
+	b.paused = b.paused || msg.idle && b.gotInput
+	b.gotInput = true
+}
+
+// followIfLive makes both panels follow new input once NDJSON arrives and
+// jqp has had to wait for input, as in `tail -f app.log | jqp`. The wait may
+// come before the input is known to be NDJSON, as when it starts with
+// text. Scrolling up stops it.
 func (b *Bubble) followIfLive(msg inputMsg) {
-	if b.live || !msg.idle || msg.eof || !b.isJSONLines {
+	if b.live || !b.paused || msg.eof || !b.isJSONLines {
 		return
 	}
 	b.live = true
