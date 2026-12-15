@@ -63,3 +63,18 @@ func colorOf(s string) string {
 	slices.Sort(params)
 	return strings.Join(slices.Compact(params), ";")
 }
+
+func TestTooWide(t *testing.T) {
+	for _, tt := range []struct {
+		line  string
+		width int
+		want  bool
+	}{
+		{"abcdef", 6, false}, {"abcdefg", 6, true}, {"abcdefg", 0, false},
+		{"日本語", 6, false}, {"日本語", 5, true}, {"\x1b[31mred\x1b[0m", 3, false},
+	} {
+		if got := tooWide(tt.line, tt.width); got != tt.want {
+			t.Errorf("tooWide(%q, %d) = %v, want %v", tt.line, tt.width, got, tt.want)
+		}
+	}
+}
