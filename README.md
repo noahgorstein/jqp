@@ -51,6 +51,7 @@ You can use it to run jq queries interactively. If no query is provided, the int
 
 The command accepts an optional query argument which will be executed against the input JSON or newline-delimited JSON (NDJSON).
 You can provide the input JSON or NDJSON either through a file or via standard input (stdin).
+When standard output (stdout) is piped or redirected, set printResults in the config file to write the query's results to it when you quit.
 
 Usage:
   jqp [query] [flags]
@@ -84,6 +85,16 @@ Newline-delimited JSON (NDJSON) on STDIN is shown as it arrives, so you can expl
 New lines are added to the input panel, and the current query runs on them as they arrive. While input keeps arriving, both panels follow the newest lines; scroll up to stay where you are, and press `G` to follow again. Lines that aren't JSON, such as a startup banner, are skipped and counted in the input panel's label. Pipe `docker logs`, `docker compose logs` or `kubectl logs` straight in, timestamps and prefixes included. If the query fails on some lines, results from the other lines are kept, as `jq` does, and the output panel's label counts the failures.
 
 To keep memory bounded, `jqp` keeps the newest 100,000 NDJSON lines from STDIN and drops older ones along with their results. Old lines are dropped in steps of a tenth of the limit, so between 90% and 100% of it is kept. A file opened with `-f` is always shown in full. The input panel shows how many lines it is keeping once it starts dropping them. Change the limit with `--max-lines` or the `maxLines` [configuration option](#configuration), or set it to `0` to keep every line.
+
+### Piping output
+
+When STDOUT is piped or redirected, `jqp` draws on the terminal. Set `printResults` to `true` in your [configuration file](#configuration) and `jqp` writes the query's results to STDOUT when you quit with `ctrl-c`, one per line, so it fits in a pipeline:
+
+```
+➜ jqp < data.json | rg 'something' > matches.ndjson
+```
+
+These are the results shown in the output panel, the same ones `ctrl-s` saves. If no query has succeeded yet, or `printResults` isn't set, nothing is written.
 
 ## Keybindings
 
@@ -144,6 +155,7 @@ theme:
 indent: 2 # number of spaces used to indent JSON (defaults to 4)
 mouse: false # turn off mouse support (defaults to true)
 lineWrap: false # cut long lines at the panel's edge instead of wrapping them (defaults to true)
+printResults: true # write the query's results to STDOUT on quit when it is piped (defaults to false)
 maxLines: 50000 # newest NDJSON lines kept from STDIN (defaults to 100000; 0 keeps all)
 ```
 

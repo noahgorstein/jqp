@@ -562,6 +562,11 @@
             "description": "Wrap long lines; when false, they are cut at the panel's edge and scroll sideways. ctrl+o toggles it (defaults to true)\nhttps://github.com/noahgorstein/jqp?tab=readme-ov-file#keybindings",
             "type": "boolean"
         },
+        "printResults": {
+            "title": "printResults",
+            "description": "When STDOUT is piped or redirected, write the query's results to it when you quit (defaults to false)\nhttps://github.com/noahgorstein/jqp?tab=readme-ov-file#piping-output",
+            "type": "boolean"
+        },
         "maxLines": {
             "title": "maxLines",
             "description": "Newest NDJSON lines kept from STDIN, dropping older ones (defaults to 100000; 0 keeps all). Files opened with -f are never capped\nhttps://github.com/noahgorstein/jqp?tab=readme-ov-file#streaming-input",
