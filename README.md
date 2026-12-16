@@ -152,16 +152,52 @@ As you write a key, such as `.us` or `.users[] | .na`, the keys that complete it
 
 ### Changing keybindings
 
-Set `keys` in the [configuration file](#configuration) to bind an action to other keys. The keys you list replace the action's default keys, and an empty list unbinds it. For example, to accept key completions with `tab`, which still cycles through sections when no completion is shown:
+Set `keys` in the [configuration file](#configuration) to bind an action to other keys. The keys you list replace the action's default keys, and an empty list unbinds it.
+
+Accept key completions with `tab`. With no completion shown, `tab` still cycles through sections:
 
 ```yaml
 keys:
   acceptCompletion: [tab, right]
-  toggleWrap: [ctrl+l]
+```
+
+Move an action to another key, or give it several:
+
+```yaml
+keys:
+  toggleWrap: [ctrl+l]          # in place of ctrl+o
+  saveOutput: [ctrl+s, f2]
+  quit: [ctrl+c, ctrl+q]
+```
+
+Unbind an action, such as the history search, so its key does nothing:
+
+```yaml
+keys:
   searchHistory: []
 ```
 
-Keys are written as `ctrl+a`, `alt+b`, `shift+tab`, `f1`, `pgup`, `space`, `enter`, `esc`, or a character. `jqp` won't start if the same key is bound to two actions that would both take it, or if an action that works everywhere is bound to a key that types into or edits the query. The query box's editing keys can't be changed.
+Swap a key between actions. A key can only be bound to one, so free it first:
+
+```yaml
+keys:
+  copyQuery: [ctrl+o]           # ctrl+o was toggleWrap's
+  toggleWrap: [ctrl+y]
+```
+
+Scroll the panels with vim keys only, unbinding the arrows, `space`, `b`, `f`, `u` and `d` there:
+
+```yaml
+keys:
+  scrollUp: [k]
+  scrollDown: [j]
+  scrollLeft: [h]
+  scrollRight: [l]
+  halfPageUp: [ctrl+u]
+  halfPageDown: [ctrl+d]
+```
+
+Keys are written as `ctrl+a`, `alt+b`, `shift+tab`, `f1`, `pgup`, `space`, `enter`, `esc`, or a character. Some keys reach `jqp` as other keys in most terminals: `ctrl+/` arrives as `ctrl+_`, and `ctrl+?` as `backspace`. Terminals that support the kitty keyboard protocol, such as Ghostty, kitty and WezTerm, tell more keys apart. `jqp` won't start if the same key is bound to two actions that would both take it, or if an action that works everywhere is bound to a key that types into or edits the query. The query box's editing keys can't be changed.
 
 | **Action** | **Default keys** |
 |:-----------|:-----------------|
