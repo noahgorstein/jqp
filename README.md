@@ -197,7 +197,7 @@ keys:
   halfPageDown: [ctrl+d]
 ```
 
-Keys are written as `ctrl+a`, `alt+b`, `shift+tab`, `f1`, `pgup`, `space`, `enter`, `esc`, or a character. Some keys reach `jqp` as other keys in most terminals: `ctrl+/` arrives as `ctrl+_`, and `ctrl+?` as `backspace`. Terminals that support the kitty keyboard protocol, such as Ghostty, kitty and WezTerm, tell more keys apart. `jqp` won't start if the same key is bound to two actions that would both take it, or if an action that works everywhere is bound to a key that types into or edits the query. The query box's editing keys can't be changed.
+Keys are written as `ctrl+a`, `alt+b`, `shift+tab`, `f1`, `pgup`, `space`, `enter`, `esc`, or a character. Some keys reach `jqp` as other keys in most terminals: `ctrl+/` arrives as `ctrl+_`, and `ctrl+?` as `backspace`. Terminals that support the kitty keyboard protocol, such as Ghostty, kitty and WezTerm, tell more keys apart. `jqp` won't start if a key is misspelled, if the same key is bound to two actions that would both take it, if an action that works everywhere is bound to a key the query box uses, or if `quit` has no key. The query box's editing keys can't be changed.
 
 | **Action** | **Default keys** |
 |:-----------|:-----------------|

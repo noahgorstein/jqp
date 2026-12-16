@@ -3,7 +3,9 @@
 package keys
 
 import (
+	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -89,11 +91,24 @@ type scope int
 
 const (
 	global scope = iota
+	// query actions take their keys in the query box before global ones.
 	query
+	// accept takes its keys before global ones only while a completion
+	// shows, and before editing ones only at the end of the query.
+	accept
 	panel
 	// editing is the query box's own keys for editing the query.
 	editing
+	// history is the history search's own keys.
+	history
 )
+
+// clashes are the scopes whose actions can't share a key.
+var clashes = map[[2]scope]bool{
+	{global, global}: true, {query, query}: true, {panel, panel}: true,
+	{global, query}: true, {global, panel}: true, {global, editing}: true, {global, history}: true,
+	{query, accept}: true, {query, editing}: true,
+}
 
 type action struct {
 	name    string
@@ -116,7 +131,7 @@ func (m *Map) actions() []action {
 		{"searchHistory", global, &m.SearchHistory},
 		{"prevQuery", query, &m.PrevQuery},
 		{"nextQuery", query, &m.NextQuery},
-		{"acceptCompletion", query, &m.AcceptCompletion},
+		{"acceptCompletion", accept, &m.AcceptCompletion},
 		{"nextCompletion", query, &m.NextCompletion},
 		{"prevCompletion", query, &m.PrevCompletion},
 		{"scrollUp", panel, &m.ScrollUp},
@@ -149,8 +164,14 @@ func (m *Map) Set(bindings map[string][]string) error {
 			actions[i].binding.SetEnabled(false)
 		}
 	}
-	return check(append(actions, editingKeys()...))
+	if !m.Quit.Enabled() {
+		return errors.New("keys: quit needs a key, or jqp can't be quit")
+	}
+	return check(append(append(actions, editingKeys()...), action{"searching history", history, &historyKeys}))
 }
+
+// historyKeys are the keys the history search moves through queries with.
+var historyKeys = bind("up", "down", "ctrl+p", "ctrl+n")
 
 // editingKeys are the query box's keys for editing the query, which it takes
 // before global actions get them.
@@ -175,11 +196,9 @@ func names(actions []action) string {
 	return strings.Join(s, ", ")
 }
 
-// check finds keys that would type a character bound to global actions,
-// and keys bound twice where the actions would clash: in the same scope,
-// global and panel, or global and the query box's editing keys, which the
-// box takes first. The query box's other keys go before global ones only
-// when it uses them, such as acceptCompletion while a completion shows.
+// check finds keys misspelled, keys that would type a character bound to
+// global actions, and keys bound twice to actions that would both take
+// them, as clashes lists.
 func check(actions []action) error {
 	bound := map[string][]action{}
 	for _, a := range actions {
@@ -195,6 +214,9 @@ func check(actions []action) error {
 
 // checkKey checks binding k to a, with k bound to others already.
 func checkKey(a action, k string, others []action) error {
+	if !keyName.MatchString(k) {
+		return fmt.Errorf("keys: %s: no key %q; write keys like ctrl+a, alt+shift+left, pgdown or G", a.name, k)
+	}
 	if a.scope == global && types(k) {
 		return fmt.Errorf("keys: %s: %q would be typed into the query; use a key with ctrl or alt", a.name, k)
 	}
@@ -205,9 +227,13 @@ func checkKey(a action, k string, others []action) error {
 }
 
 func clash(a, b scope) bool {
-	pair := map[[2]scope]bool{{global, panel}: true, {global, editing}: true}
-	return a == b && a != editing || pair[[2]scope{a, b}] || pair[[2]scope{b, a}]
+	return clashes[[2]scope{a, b}] || clashes[[2]scope{b, a}]
 }
+
+// keyName matches keys as bubbletea names them: modifiers in its order,
+// then a character or a named key.
+var keyName = regexp.MustCompile(`^(ctrl\+)?(alt\+)?(shift\+)?(meta\+)?(hyper\+)?(super\+)?` +
+	`(.|enter|tab|backspace|esc|space|up|down|left|right|begin|find|insert|delete|select|pgup|pgdown|home|end|f[1-9][0-9]?)$`)
 
 // types reports whether k types a character.
 func types(k string) bool {

@@ -50,6 +50,13 @@ func TestSetErrors(t *testing.T) {
 		{map[string][]string{"top": {"j"}}, `"j" is bound to both scrollDown and top`},
 		{map[string][]string{"nextCompletion": {"up"}}, `"up" is bound to both prevQuery and nextCompletion`},
 		{map[string][]string{"copyQuery": {"ctrl+a"}}, `"ctrl+a" is bound to both copyQuery and editing the query`},
+		{map[string][]string{"nextSection": {"ctrl+n"}}, `"ctrl+n" is bound to both nextSection and nextCompletion`},
+		{map[string][]string{"nextCompletion": {"ctrl+j"}, "nextSection": {"ctrl+n"}}, `"ctrl+n" is bound to both nextSection and searching history`},
+		{map[string][]string{"prevQuery": {"ctrl+a"}}, `"ctrl+a" is bound to both prevQuery and editing the query`},
+		{map[string][]string{"toggleWrap": {"ctrl-o"}}, `no key "ctrl-o"`},
+		{map[string][]string{"toggleWrap": {"Ctrl+O"}}, `no key "Ctrl+O"`},
+		{map[string][]string{"toggleWrap": {"alt+ctrl+o"}}, `no key "alt+ctrl+o"`},
+		{map[string][]string{"quit": {}}, `quit needs a key`},
 	} {
 		m := Default()
 		if err := m.Set(tc.bindings); err == nil || !strings.Contains(err.Error(), tc.want) {
