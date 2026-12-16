@@ -324,6 +324,7 @@ Themes are broken up into [light](#light-themes) and [dark](#dark-themes) themes
 - `pastie`
 - `perldoc`
 - `pygments`
+- `rainbow_dash`
 - `solarized-light`
 - `tango`
 - `trac`
@@ -334,7 +335,7 @@ Themes are broken up into [light](#light-themes) and [dark](#dark-themes) themes
 ### Dark Themes
 
 - `average`
-- `base16snazzy`
+- `base16-snazzy`
 - `catppuccin-frappe`
 - `catppuccin-macchiato`
 - `catppuccin-mocha`
@@ -346,6 +347,7 @@ Themes are broken up into [light](#light-themes) and [dark](#dark-themes) themes
 - `gruvbox`
 - `monokai`
 - `native`
+- `nord`
 - `paraiso-dark`
 - `rrt`
 - `solarized-dark`
