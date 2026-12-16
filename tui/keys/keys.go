@@ -5,6 +5,7 @@ package keys
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -154,7 +155,8 @@ func (m *Map) actions() []action {
 // action to a key that types a character, which typing a query would take.
 func (m *Map) Set(bindings map[string][]string) error {
 	actions := m.actions()
-	for name, keys := range bindings {
+	for _, name := range slices.Sorted(maps.Keys(bindings)) {
+		keys := bindings[name]
 		i := slices.IndexFunc(actions, func(a action) bool { return strings.EqualFold(a.name, name) })
 		if i < 0 {
 			return fmt.Errorf("keys: no action %q; the actions are %s", name, names(actions))
