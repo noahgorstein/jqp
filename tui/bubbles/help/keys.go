@@ -13,6 +13,7 @@ type keyMap struct {
 	save        key.Binding
 	copyQuery   key.Binding
 	toggleInput key.Binding
+	complete    key.Binding
 	wrap        key.Binding
 	history     key.Binding
 	pick        key.Binding
@@ -56,6 +57,9 @@ var keys = keyMap{
 	copyQuery: key.NewBinding(
 		key.WithKeys("ctrl+y"),
 		key.WithHelp("ctrl+y", "copy query")),
+	complete: key.NewBinding(
+		key.WithKeys("right", "ctrl+f"),
+		key.WithHelp("→", "complete")),
 	toggleInput: key.NewBinding(
 		key.WithKeys("ctrl+t"),
 		key.WithHelp("ctrl+t", "toggle input panel")),

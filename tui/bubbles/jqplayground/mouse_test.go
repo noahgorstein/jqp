@@ -244,3 +244,42 @@ func TestSavedResultsLeaveHistorySearchOpen(t *testing.T) {
 		t.Fatalf("state %v after the copy finished; want the history search still open", b.state)
 	}
 }
+
+func TestQueryCompletesKeys(t *testing.T) {
+	b := newReady(t, true)
+	b.queryinput.SetQuery(".")
+	b = update(t, b, completeKeys(".", &inputValues{data: []byte(`{"a":1,"apple":2}`)})())
+	if view := ansi.Strip(b.queryinput.View()); !strings.Contains(view, ".a") {
+		t.Fatalf("want the first key shown after the query:\n%s", view)
+	}
+	if b = update(t, b, tea.KeyPressMsg{Code: tea.KeyRight}); b.queryinput.GetInputValue() != ".a" {
+		t.Fatalf("query %q after →; want the completion .a taken", b.queryinput.GetInputValue())
+	}
+	b = update(t, b, completionMsg{query: ".stale", completions: []string{".stale_key"}})
+	if b = update(t, b, tea.KeyPressMsg{Code: tea.KeyRight}); b.queryinput.GetInputValue() != ".a" {
+		t.Errorf("query %q; want completions for an older query ignored", b.queryinput.GetInputValue())
+	}
+}
+
+func TestHelpSaysHowToComplete(t *testing.T) {
+	b := newReady(t, true)
+	b.queryinput.SetQuery(".")
+	b = update(t, b, completionMsg{query: ".", completions: []string{".apple"}})
+	if !strings.Contains(ansi.Strip(b.help.View()), "→ complete") {
+		t.Errorf("completion shown: want the help to say how to take it: %q", ansi.Strip(b.help.View()))
+	}
+	b = update(t, b, tea.KeyPressMsg{Code: 'f', Mod: tea.ModCtrl})
+	if b.queryinput.GetInputValue() != ".apple" || strings.Contains(ansi.Strip(b.help.View()), "complete") {
+		t.Errorf("query %q, help %q after ctrl+f; want .apple taken, and the hint gone", b.queryinput.GetInputValue(), ansi.Strip(b.help.View()))
+	}
+}
+
+func TestPickingFromHistoryDropsCompletions(t *testing.T) {
+	b := newReady(t, true)
+	b.queryinput.SetQuery(".users[] | .n")
+	b = update(t, b, completionMsg{query: ".users[] | .n", completions: []string{".users[] | .name"}})
+	b.queryinput.SetQuery(".users")
+	if b.queryinput.CompletionShown() {
+		t.Errorf("want completions for the query before dropped: %q", ansi.Strip(b.queryinput.View()))
+	}
+}

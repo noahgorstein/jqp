@@ -115,6 +115,8 @@ These are the results shown in the output panel, the same ones `ctrl-s` saves. I
 | `enter` | execute query |
 | `↑`/`↓` | cycle through [query history](#query-history) |
 | `ctrl-r` | search query history |
+| `→`/`ctrl-f` | at the end of the query, accept the [key completion](#key-completion) shown |
+| `ctrl-n`/`ctrl-p` | show the next/previous key completion |
 | `ctrl-a` | go to beginning of line |
 | `ctrl-e` | go to end of line |
 | `←`/`ctrl-b` | move cursor one character to left |
@@ -131,6 +133,10 @@ Queries you run are kept in `~/.jqp_history`, so `↑` brings back queries from 
 ```
 ➜ export JQP_HISTFILE=~/.config/jqp/history
 ```
+
+### Key completion
+
+As you write a key, such as `.us` or `.users[] | .na`, the keys that complete it are looked up in the input, and the first is shown faintly after the query. Press `→` or `ctrl-f` to accept it, and `ctrl-n`/`ctrl-p` to see the others. Keys that need quotes, such as `first name` or `content-type`, are offered once you type the quote: `."fi` completes to `."first name"` and `.["fi` to `.["first name"]`. Keys are looked up in the first 100 values of the input, within its first 8 MB.
 
 ### Input Preview and Output Mode
 

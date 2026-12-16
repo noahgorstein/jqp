@@ -32,8 +32,11 @@ type Bubble struct {
 	statusbar        statusbar.Bubble
 	fileselector     fileselector.Bubble
 	historysearch    historysearch.Bubble
-	results          []byte
-	resultChunks     []resultChunk
+	// keyValues are the input values keys are completed from, for the input
+	// as it is.
+	keyValues    *inputValues
+	results      []byte
+	resultChunks []resultChunk
 	// failed counts the kept input lines the query failed on.
 	failed         int
 	cancel         func()
