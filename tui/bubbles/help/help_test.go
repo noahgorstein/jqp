@@ -1,21 +1,43 @@
 package help
 
-import "testing"
+import (
+	"strings"
+	"testing"
+
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/noahgorstein/jqp/tui/bubbles/state"
+	"github.com/noahgorstein/jqp/tui/keys"
+	"github.com/noahgorstein/jqp/tui/theme"
+)
+
+func shows(t *testing.T, b Bubble, want string) {
+	t.Helper()
+	b.SetWidth(400)
+	if view := ansi.Strip(b.View()); !strings.Contains(view, want) {
+		t.Errorf("help %q; want %q", view, want)
+	}
+}
 
 func TestWrapLabelFollowsToggle(t *testing.T) {
-	b := Bubble{keys: keys}
-	if got := b.keys.wrap.Help().Desc; got != "unwrap lines" {
-		t.Fatalf("wrapped: got %q", got)
-	}
+	b := New(theme.Theme{})
+	b.SetState(state.Output)
+	shows(t, b, "ctrl+o unwrap lines")
 	b.SetWrap(false)
-	if got := b.keys.wrap.Help().Desc; got != "wrap lines" {
-		t.Fatalf("unwrapped: got %q", got)
+	shows(t, b, "ctrl+o wrap lines")
+}
+
+func TestHelpShowsKeysSet(t *testing.T) {
+	m := keys.Default()
+	if err := m.Set(map[string][]string{"toggleWrap": {"ctrl+l"}, "scrollUp": {"k"}, "nextSection": {}}); err != nil {
+		t.Fatal(err)
 	}
-	b.SetWrap(true)
-	if got := b.keys.wrap.Help().Desc; got != "unwrap lines" {
-		t.Fatalf("wrapped again: got %q", got)
-	}
-	if keys.wrap.Help().Desc != "unwrap lines" {
-		t.Fatal("SetWrap changed the shared default keys")
+	b := New(theme.Theme{})
+	b.SetKeys(m)
+	b.SetState(state.Output)
+	shows(t, b, "ctrl+l unwrap lines")
+	shows(t, b, "k/↓ scroll")
+	if view := ansi.Strip(b.View()); strings.Contains(view, "section") {
+		t.Errorf("help %q; want nextSection, unbound, left out", view)
 	}
 }

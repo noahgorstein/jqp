@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image/color"
 
+	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -206,21 +207,32 @@ func (b *Bubble) handleWindowSizeMsg(msg tea.WindowSizeMsg) {
 	b.output.Reflow()
 }
 
+// handleKeyMsg runs the action for keys bound for all of jqp, unless the
+// query box, focused, takes the key.
 func (b *Bubble) handleKeyMsg(msg tea.KeyPressMsg, cmds *[]tea.Cmd) {
-	keyHandlers := map[string]func(){
-		"ctrl+c":    func() { b.handleCtrlC(cmds) },
-		"tab":       b.handleTab,
-		"shift+tab": b.handleShiftTab,
-		"esc":       b.handleEsc,
-		"enter":     func() { b.handleEnter(cmds) },
-		"ctrl+s":    b.handleCtrlS,
-		"ctrl+y":    func() { b.handleCtrlY(cmds) },
-		"ctrl+t":    b.handleCtrlT,
-		"ctrl+o":    b.handleCtrlO,
-		"ctrl+r":    func() { b.handleCtrlR(cmds) },
+	if b.state == state.Query && b.queryinput.Takes(msg) {
+		return
 	}
-	if handler, ok := keyHandlers[msg.String()]; ok {
-		handler()
+	k := b.keys
+	for _, a := range []struct {
+		keys key.Binding
+		run  func()
+	}{
+		{k.Quit, func() { b.handleCtrlC(cmds) }},
+		{k.NextSection, b.handleTab},
+		{k.PrevSection, b.handleShiftTab},
+		{k.Back, b.handleEsc},
+		{k.Submit, func() { b.handleEnter(cmds) }},
+		{k.SaveOutput, b.handleCtrlS},
+		{k.CopyQuery, func() { b.handleCtrlY(cmds) }},
+		{k.ToggleInput, b.handleCtrlT},
+		{k.ToggleWrap, b.handleCtrlO},
+		{k.SearchHistory, func() { b.handleCtrlR(cmds) }},
+	} {
+		if key.Matches(msg, a.keys) {
+			a.run()
+			return
+		}
 	}
 }
 

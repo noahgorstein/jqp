@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/noahgorstein/jqp/tui/keys"
 	"github.com/noahgorstein/jqp/tui/theme"
 	"github.com/noahgorstein/jqp/tui/utils"
 )
@@ -339,4 +340,9 @@ func (b Bubble) Update(msg tea.Msg) (Bubble, tea.Cmd) {
 	var cmd tea.Cmd
 	cmd, b.follow = b.pager.Update(msg, b.follow)
 	return b, cmd
+}
+
+// SetKeys sets the keys that scroll the panel.
+func (b *Bubble) SetKeys(m keys.Map) {
+	b.pager.SetKeys(m)
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/noahgorstein/jqp/tui/bubbles/queryinput"
 	"github.com/noahgorstein/jqp/tui/bubbles/state"
 	"github.com/noahgorstein/jqp/tui/bubbles/statusbar"
+	"github.com/noahgorstein/jqp/tui/keys"
 	"github.com/noahgorstein/jqp/tui/theme"
 )
 
@@ -32,6 +33,7 @@ type Bubble struct {
 	statusbar        statusbar.Bubble
 	fileselector     fileselector.Bubble
 	historysearch    historysearch.Bubble
+	keys             keys.Map
 	// keyValues are the input values keys are completed from, for the input
 	// as it is.
 	keyValues    *inputValues
@@ -74,6 +76,15 @@ type Bubble struct {
 	dragOn   bool
 	// sideways is set when the drag is on the bottom border's thumb.
 	sideways bool
+}
+
+// SetKeys sets the keys bound to each action.
+func (b *Bubble) SetKeys(m keys.Map) {
+	b.keys = m
+	b.queryinput.SetKeys(m)
+	b.inputdata.SetKeys(m)
+	b.output.SetKeys(m)
+	b.help.SetKeys(m)
 }
 
 // LoadHistory reads the queries kept in path and keeps new ones there.
@@ -119,6 +130,7 @@ func New(input io.Reader, filename string, query string, jqtheme theme.Theme, in
 		statusbar:        sb,
 		fileselector:     fs,
 		historysearch:    historysearch.New(jqtheme),
+		keys:             keys.Default(),
 		theme:            jqtheme,
 		indent:           indent,
 		mouse:            mouse,

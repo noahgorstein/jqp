@@ -6,16 +6,18 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/noahgorstein/jqp/tui/bubbles/state"
+	"github.com/noahgorstein/jqp/tui/keys"
 	"github.com/noahgorstein/jqp/tui/theme"
 )
 
 type Bubble struct {
 	state          state.State
 	help           help.Model
-	keys           keyMap
+	keys           keys.Map
 	Styles         Styles
 	showInputPanel bool
 	completion     bool
+	wrap           bool
 }
 
 func New(jqtheme theme.Theme) Bubble {
@@ -29,45 +31,54 @@ func New(jqtheme theme.Theme) Bubble {
 		state:          state.Query,
 		Styles:         styles,
 		help:           model,
-		keys:           keys,
+		keys:           keys.Default(),
 		showInputPanel: true, // Default to showing input panel
+		wrap:           true,
 	}
 }
 
 //nolint:revive // switch statement complexity is acceptable here
 func (b Bubble) collectHelpBindings() []key.Binding {
 	k := b.keys
-	bindings := []key.Binding{}
-
-	// Create dynamic toggle binding based on panel visibility
 	toggleText := "show input panel"
 	if b.showInputPanel {
 		toggleText = "hide input panel"
 	}
-	toggleBinding := key.NewBinding(
-		key.WithKeys("ctrl+t"),
-		key.WithHelp("ctrl+t", toggleText),
-	)
+	wrapText := "wrap lines"
+	if b.wrap {
+		wrapText = "unwrap lines"
+	}
+	section := item(k.NextSection, "section")
+	copyQuery := item(k.CopyQuery, "copy query")
+	toggle := item(k.ToggleInput, toggleText)
+	save := item(k.SaveOutput, "save output")
 
+	var bindings []key.Binding
 	switch b.state {
 	case state.Query:
 		if b.completion {
-			bindings = append(bindings, k.complete)
+			bindings = append(bindings, item(k.AcceptCompletion, "complete"))
 		}
-		bindings = append(bindings, k.submit, k.history, k.section, k.copyQuery, toggleBinding, k.save)
+		bindings = append(bindings, item(k.Submit, "submit query"), item(k.SearchHistory, "search history"), section, copyQuery, toggle, save)
 	case state.Running:
-		bindings = append(bindings, k.abort)
+		bindings = append(bindings, item(k.Quit, "abort running query"))
 	case state.Input, state.Output:
-		bindings = append(bindings, k.section, k.navigate, k.page, k.jump, k.wrap, k.copyQuery, toggleBinding, k.save)
+		bindings = append(bindings, section, pair(k.ScrollUp, k.ScrollDown, "scroll"),
+			pair(k.HalfPageUp, k.HalfPageDown, "page up/down"), pair(k.Top, k.Bottom, "top/bottom"),
+			item(k.ToggleWrap, wrapText), copyQuery, toggle, save)
 	case state.Save:
-		bindings = append(bindings, k.back)
+		bindings = append(bindings, item(k.Back, "back"))
 	case state.History:
-		bindings = append(bindings, k.pick, k.toQuery)
+		bindings = append(bindings, item(k.Submit, "pick query"), item(k.Back, "back to query"))
 	default:
 		// No additional bindings for unknown states
 	}
-
 	return bindings
+}
+
+// SetKeys sets the keys the help shows.
+func (b *Bubble) SetKeys(m keys.Map) {
+	b.keys = m
 }
 
 func (b *Bubble) SetWidth(width int) {
@@ -96,13 +107,9 @@ func (b *Bubble) SetInputPanelVisibility(visible bool) {
 	b.showInputPanel = visible
 }
 
-// SetWrap labels ctrl+o with what pressing it does next.
+// SetWrap labels the wrap key with what pressing it does next.
 func (b *Bubble) SetWrap(on bool) {
-	if on {
-		b.keys.wrap.SetHelp("ctrl+o", "unwrap lines")
-	} else {
-		b.keys.wrap.SetHelp("ctrl+o", "wrap lines")
-	}
+	b.wrap = on
 }
 
 func (b Bubble) Update(msg tea.Msg) (Bubble, tea.Cmd) {

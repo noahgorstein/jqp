@@ -40,6 +40,23 @@
                 "underline #00FFFF",
                 "underline #FFFFFF"
             ]
+        },
+        "keys": {
+            "description": "Keys bound to the action, in place of its defaults, written as ctrl+a, alt+b, shift+tab, f1, pgup, space, enter, esc, or a character. An empty list unbinds it",
+            "oneOf": [
+                {
+                    "type": "string",
+                    "minLength": 1
+                },
+                {
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "minLength": 1
+                    },
+                    "uniqueItems": true
+                }
+            ]
         }
     },
     "title": "jqp settings",
@@ -572,6 +589,214 @@
             "description": "Newest NDJSON lines kept from STDIN, dropping older ones (defaults to 100000; 0 keeps all). Files opened with -f are never capped\nhttps://github.com/noahgorstein/jqp?tab=readme-ov-file#streaming-input",
             "type": "integer",
             "minimum": 0
+        },
+        "keys": {
+            "title": "keys",
+            "description": "Bind actions to other keys; the keys listed replace the action's defaults\nhttps://github.com/noahgorstein/jqp?tab=readme-ov-file#changing-keybindings",
+            "type": "object",
+            "properties": {
+                "quit": {
+                    "description": "Default: ctrl+c",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/keys"
+                        }
+                    ]
+                },
+                "nextSection": {
+                    "description": "Default: tab",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/keys"
+                        }
+                    ]
+                },
+                "prevSection": {
+                    "description": "Default: shift+tab",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/keys"
+                        }
+                    ]
+                },
+                "back": {
+                    "description": "Default: esc",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/keys"
+                        }
+                    ]
+                },
+                "submit": {
+                    "description": "Default: enter",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/keys"
+                        }
+                    ]
+                },
+                "saveOutput": {
+                    "description": "Default: ctrl+s",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/keys"
+                        }
+                    ]
+                },
+                "copyQuery": {
+                    "description": "Default: ctrl+y",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/keys"
+                        }
+                    ]
+                },
+                "toggleInput": {
+                    "description": "Default: ctrl+t",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/keys"
+                        }
+                    ]
+                },
+                "toggleWrap": {
+                    "description": "Default: ctrl+o",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/keys"
+                        }
+                    ]
+                },
+                "searchHistory": {
+                    "description": "Default: ctrl+r",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/keys"
+                        }
+                    ]
+                },
+                "prevQuery": {
+                    "description": "Default: up",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/keys"
+                        }
+                    ]
+                },
+                "nextQuery": {
+                    "description": "Default: down",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/keys"
+                        }
+                    ]
+                },
+                "acceptCompletion": {
+                    "description": "Default: right, ctrl+f",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/keys"
+                        }
+                    ]
+                },
+                "nextCompletion": {
+                    "description": "Default: ctrl+n",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/keys"
+                        }
+                    ]
+                },
+                "prevCompletion": {
+                    "description": "Default: ctrl+p",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/keys"
+                        }
+                    ]
+                },
+                "scrollUp": {
+                    "description": "Default: up, k",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/keys"
+                        }
+                    ]
+                },
+                "scrollDown": {
+                    "description": "Default: down, j",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/keys"
+                        }
+                    ]
+                },
+                "scrollLeft": {
+                    "description": "Default: left, h",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/keys"
+                        }
+                    ]
+                },
+                "scrollRight": {
+                    "description": "Default: right, l",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/keys"
+                        }
+                    ]
+                },
+                "pageUp": {
+                    "description": "Default: pgup, b",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/keys"
+                        }
+                    ]
+                },
+                "pageDown": {
+                    "description": "Default: pgdown, space, f",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/keys"
+                        }
+                    ]
+                },
+                "halfPageUp": {
+                    "description": "Default: ctrl+u, u",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/keys"
+                        }
+                    ]
+                },
+                "halfPageDown": {
+                    "description": "Default: ctrl+d, d",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/keys"
+                        }
+                    ]
+                },
+                "top": {
+                    "description": "Default: g, home",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/keys"
+                        }
+                    ]
+                },
+                "bottom": {
+                    "description": "Default: G, end",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/keys"
+                        }
+                    ]
+                }
+            },
+            "additionalProperties": false
         }
     },
     "minProperties": 1,

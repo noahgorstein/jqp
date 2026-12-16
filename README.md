@@ -150,6 +150,75 @@ As you write a key, such as `.us` or `.users[] | .na`, the keys that complete it
 | `g/home` | go to top |
 | `G/end` | go to bottom, and keep following new input until you scroll up |
 
+### Changing keybindings
+
+Set `keys` in the [configuration file](#configuration) to bind an action to other keys. The keys you list replace the action's default keys, and an empty list unbinds it.
+
+Accept key completions with `tab`. With no completion shown, `tab` still cycles through sections:
+
+```yaml
+keys:
+  acceptCompletion: [tab, right]
+```
+
+Move an action to another key, or give it several:
+
+```yaml
+keys:
+  toggleWrap: [ctrl+l]          # in place of ctrl+o
+  saveOutput: [ctrl+s, f2]
+  quit: [ctrl+c, ctrl+q]
+```
+
+Unbind an action, such as the history search, so its key does nothing:
+
+```yaml
+keys:
+  searchHistory: []
+```
+
+Swap a key between actions. A key can only be bound to one, so free it first:
+
+```yaml
+keys:
+  copyQuery: [ctrl+o]           # ctrl+o was toggleWrap's
+  toggleWrap: [ctrl+y]
+```
+
+Scroll the panels with vim keys only, unbinding the arrows, `space`, `b`, `f`, `u` and `d` there:
+
+```yaml
+keys:
+  scrollUp: [k]
+  scrollDown: [j]
+  scrollLeft: [h]
+  scrollRight: [l]
+  halfPageUp: [ctrl+u]
+  halfPageDown: [ctrl+d]
+```
+
+Keys are written as `ctrl+a`, `alt+b`, `shift+tab`, `f1`, `pgup`, `space`, `enter`, `esc`, or a character. Some keys reach `jqp` as other keys in most terminals: `ctrl+/` arrives as `ctrl+_`, and `ctrl+?` as `backspace`. Terminals that support the kitty keyboard protocol, such as Ghostty, kitty and WezTerm, tell more keys apart. `jqp` won't start if a key is misspelled, if the same key is bound to two actions that would both take it, if an action that works everywhere is bound to a key the query box uses, or if `quit` has no key. The query box's editing keys can't be changed.
+
+| **Action** | **Default keys** |
+|:-----------|:-----------------|
+| `quit` | `ctrl+c` |
+| `nextSection` / `prevSection` | `tab` / `shift+tab` |
+| `back` | `esc` |
+| `submit` | `enter` |
+| `saveOutput` | `ctrl+s` |
+| `copyQuery` | `ctrl+y` |
+| `toggleInput` | `ctrl+t` |
+| `toggleWrap` | `ctrl+o` |
+| `searchHistory` | `ctrl+r` |
+| `prevQuery` / `nextQuery` | `up` / `down` |
+| `acceptCompletion` | `right`, `ctrl+f` |
+| `nextCompletion` / `prevCompletion` | `ctrl+n` / `ctrl+p` |
+| `scrollUp` / `scrollDown` | `up`, `k` / `down`, `j` |
+| `scrollLeft` / `scrollRight` | `left`, `h` / `right`, `l` |
+| `pageUp` / `pageDown` | `pgup`, `b` / `pgdown`, `space`, `f` |
+| `halfPageUp` / `halfPageDown` | `ctrl+u`, `u` / `ctrl+d`, `d` |
+| `top` / `bottom` | `g`, `home` / `G`, `end` |
+
 ## Configuration
 
 `jqp` can be configured with a configuration file. By default, `jqp` will search your home directory for a YAML file named `.jqp.yaml`. A path to a YAML configuration file can also be provided to the `--config` command-line flag.
@@ -172,6 +241,8 @@ mouse: false # turn off mouse support (defaults to true)
 lineWrap: false # cut long lines at the panel's edge instead of wrapping them (defaults to true)
 printResults: true # write the query's results to STDOUT on quit when it is piped (defaults to false)
 maxLines: 50000 # newest NDJSON lines kept from STDIN (defaults to 100000; 0 keeps all)
+keys: # bind actions to other keys; see Changing keybindings
+  acceptCompletion: [tab, right]
 ```
 
 ## Indentation

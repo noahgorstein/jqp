@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/viper"
 
 	"github.com/noahgorstein/jqp/tui/bubbles/jqplayground"
+	"github.com/noahgorstein/jqp/tui/keys"
 	"github.com/noahgorstein/jqp/tui/theme"
 	"github.com/noahgorstein/jqp/tui/utils"
 )
@@ -90,6 +91,12 @@ When standard output (stdout) is piped or redirected, set printResults in the co
 			return errors.New("max-lines must be 0 or more")
 		}
 
+		// keys binds actions to keys in place of their defaults.
+		keymap := keys.Default()
+		if err := keymap.Set(viper.GetStringMapStringSlice(configKeysName.keys)); err != nil {
+			return err
+		}
+
 		// Input is read in the background, so the UI opens at once and
 		// NDJSON streams like `tail -f app.log | jqp` show lines as they arrive.
 		input, name := io.Reader(os.Stdin), "STDIN"
@@ -108,6 +115,7 @@ When standard output (stdout) is piped or redirected, set printResults in the co
 			return err
 		}
 		bubble.SetWrap(viper.GetBool(configKeysName.lineWrap))
+		bubble.SetKeys(keymap)
 		bubble.LoadHistory(historyFile())
 		// With stdout piped or redirected, the UI is drawn on the terminal, and
 		// with printResults set the results are written to stdout on exit.
@@ -192,7 +200,9 @@ var configKeysName = struct {
 	lineWrap       string
 	printResults   string
 	maxLines       string
+	keys           string
 }{
+	keys:           "keys",
 	maxLines:       "maxLines",
 	themeName:      "theme.name",
 	themeOverrides: "theme.chromaStyleOverrides",

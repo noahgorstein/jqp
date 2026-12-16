@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/noahgorstein/jqp/tui/bubbles/state"
+	"github.com/noahgorstein/jqp/tui/keys"
 	"github.com/noahgorstein/jqp/tui/theme"
 )
 
@@ -281,5 +282,45 @@ func TestPickingFromHistoryDropsCompletions(t *testing.T) {
 	b.queryinput.SetQuery(".users")
 	if b.queryinput.CompletionShown() {
 		t.Errorf("want completions for the query before dropped: %q", ansi.Strip(b.queryinput.View()))
+	}
+}
+
+func withKeys(t *testing.T, b Bubble, bindings map[string][]string) Bubble {
+	t.Helper()
+	m := keys.Default()
+	if err := m.Set(bindings); err != nil {
+		t.Fatal(err)
+	}
+	b.SetKeys(m)
+	return b
+}
+
+func TestTabTakesCompletionWhenBound(t *testing.T) {
+	b := withKeys(t, newReady(t, true), map[string][]string{"acceptCompletion": {"tab", "right"}})
+	b.queryinput.SetQuery(".")
+	b = update(t, b, completionMsg{query: ".", completions: []string{".apple"}})
+	if !strings.Contains(ansi.Strip(b.help.View()), "tab complete") {
+		t.Errorf("want the help to show tab: %q", ansi.Strip(b.help.View()))
+	}
+	b = update(t, b, tea.KeyPressMsg{Code: tea.KeyTab})
+	if b.state != state.Query || b.queryinput.GetInputValue() != ".apple" {
+		t.Fatalf("state %v, query %q after tab; want .apple taken, still in the query", b.state, b.queryinput.GetInputValue())
+	}
+	if b = update(t, b, tea.KeyPressMsg{Code: tea.KeyTab}); b.state == state.Query {
+		t.Error("tab with no completion shown: want the next section")
+	}
+}
+
+func TestRemappedKeysAct(t *testing.T) {
+	b := withKeys(t, newReady(t, true), map[string][]string{"toggleWrap": {"ctrl+l"}, "searchHistory": {}})
+	b = update(t, b, tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl})
+	if b.noWrap {
+		t.Error("ctrl+o, unbound: want wrapping left on")
+	}
+	if b = update(t, b, tea.KeyPressMsg{Code: 'l', Mod: tea.ModCtrl}); !b.noWrap {
+		t.Error("ctrl+l: want wrapping toggled off")
+	}
+	if b = update(t, b, tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl}); b.state != state.Query {
+		t.Errorf("ctrl+r with searchHistory unbound: state %v; want the query", b.state)
 	}
 }
