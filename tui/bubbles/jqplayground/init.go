@@ -324,6 +324,7 @@ func (b *Bubble) keepReading(cmds *[]tea.Cmd) {
 // content runs the last query on the new lines.
 func (b *Bubble) handleContent(msg inputdata.ContentMsg, cmds *[]tea.Cmd) {
 	b.inputdata.AddContent(msg)
+	b.keyValues = nil
 	b.dropOldResults()
 	b.keepReading(cmds)
 	if b.state != state.Loading {

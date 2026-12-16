@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -25,6 +26,8 @@ type Bubble struct {
 	historySelected *list.Element
 	// historyFile keeps queries between runs, if set.
 	historyFile string
+	// completions complete the query, and show while the cursor is at its end.
+	completions []string
 }
 
 func New(jqtheme theme.Theme) Bubble {
@@ -36,6 +39,13 @@ func New(jqtheme theme.Theme) Bubble {
 	ts.Cursor.Color = nil // reverse video in the terminal's own colors, as in v1
 	ti.SetStyles(ts)
 	ti.Prompt = lipgloss.NewStyle().Bold(true).Foreground(jqtheme.Secondary).Render("jq > ")
+	// A completion shows after the query, faint, and → or ctrl+f at the end
+	// accepts it, as in fish;
+	// ctrl+n and ctrl+p go through the others. Up and down are for history.
+	ti.ShowSuggestions = true
+	ti.KeyMap.AcceptSuggestion = key.NewBinding(key.WithDisabled())
+	ti.KeyMap.NextSuggestion = key.NewBinding(key.WithKeys("ctrl+n"))
+	ti.KeyMap.PrevSuggestion = key.NewBinding(key.WithKeys("ctrl+p"))
 
 	return Bubble{
 		Styles:    s,
@@ -169,6 +179,9 @@ func (b Bubble) View() string {
 func (b Bubble) Update(msg tea.Msg) (Bubble, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
+		if key.Matches(msg, acceptCompletion) && b.acceptCompletion() {
+			return b, nil
+		}
 		return b.updateKeyMsg(msg)
 	default:
 		var cmd tea.Cmd
@@ -177,7 +190,47 @@ func (b Bubble) Update(msg tea.Msg) (Bubble, tea.Cmd) {
 	}
 }
 
+// SetCompletions sets queries that complete the query being written.
+func (b *Bubble) SetCompletions(completions []string) {
+	b.completions = completions
+	b.showCompletions()
+}
+
+// showCompletions shows the completions only while the cursor is at the end
+// of the query, where they would go.
+func (b *Bubble) showCompletions() {
+	if b.atEnd() {
+		b.textinput.SetSuggestions(b.completions)
+	} else {
+		b.textinput.SetSuggestions(nil)
+	}
+}
+
+func (b Bubble) atEnd() bool {
+	return b.textinput.Position() == len([]rune(b.textinput.Value()))
+}
+
+// acceptCompletion takes the completion shown, as in fish.
+var acceptCompletion = key.NewBinding(key.WithKeys("right", "ctrl+f"))
+
+// CompletionShown reports whether a completion shows after the query.
+func (b Bubble) CompletionShown() bool {
+	return b.atEnd() && len(b.textinput.CurrentSuggestion()) > len(b.textinput.Value())
+}
+
+// acceptCompletion takes the completion shown, if the cursor is at the end.
+func (b *Bubble) acceptCompletion() bool {
+	if !b.CompletionShown() {
+		return false
+	}
+	b.SetQuery(b.textinput.CurrentSuggestion())
+	return true
+}
+
+// SetQuery sets the query, dropping completions for the one before.
 func (b *Bubble) SetQuery(query string) {
+	b.completions = nil
+	b.textinput.SetSuggestions(nil)
 	b.textinput.SetValue(query)
 	b.textinput.CursorEnd()
 }
@@ -192,10 +245,12 @@ func (b Bubble) updateKeyMsg(msg tea.KeyPressMsg) (Bubble, tea.Cmd) {
 		// Running the query adds it to the history.
 		return b, nil
 	default:
-		var cmd tea.Cmd
-		b.textinput, cmd = b.textinput.Update(msg)
-		return b, cmd
+		// Other keys edit the query or move the cursor.
 	}
+	var cmd tea.Cmd
+	b.textinput, cmd = b.textinput.Update(msg)
+	b.showCompletions()
+	return b, cmd
 }
 
 // handleKeyUp shows the query run before the one shown, starting from the

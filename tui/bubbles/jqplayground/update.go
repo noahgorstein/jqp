@@ -21,6 +21,7 @@ func (b Bubble) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	b.handleMessage(msg, &cmds)
 	b.updateState(prevState, &cmds)
 	b.updateComponents(msg, &cmds)
+	b.help.SetCompletionShown(b.queryinput.CompletionShown())
 
 	return b, tea.Batch(cmds...)
 }
@@ -93,6 +94,8 @@ func (b *Bubble) handleMessage(msg tea.Msg, cmds *[]tea.Cmd) {
 		b.focusCursors(msg, cmds)
 	case queryResultMsg:
 		b.handleQueryResultMsg(msg, cmds)
+	case completionMsg:
+		b.handleCompletion(msg)
 	case writeToFileMsg:
 		b.handleWriteToFileMsg(msg, cmds)
 	case copyResultsToClipboardMsg:
@@ -372,6 +375,27 @@ func (b *Bubble) handleEnter(cmds *[]tea.Cmd) {
 	}
 }
 
+// completeQuery looks up the keys that complete the query being written.
+func (b *Bubble) completeQuery(cmds *[]tea.Cmd) {
+	if b.keyValues == nil {
+		data, base := b.inputdata.GetInputJSON(), b.inputdata.Base()
+		b.keyValues = &inputValues{data: data[:b.inputdata.QueryEnd()-base]}
+	}
+	cmd := completeKeys(b.queryinput.GetInputValue(), b.keyValues)
+	if cmd == nil {
+		b.queryinput.SetCompletions(nil)
+	}
+	*cmds = append(*cmds, cmd)
+}
+
+// handleCompletion shows completions for the query, if it is still the one
+// being written.
+func (b *Bubble) handleCompletion(msg completionMsg) {
+	if msg.query == b.queryinput.GetInputValue() {
+		b.queryinput.SetCompletions(msg.completions)
+	}
+}
+
 // handleCtrlR searches the queries run before, from the query box.
 func (b *Bubble) handleCtrlR(cmds *[]tea.Cmd) {
 	if b.state == state.Query {
@@ -474,8 +498,12 @@ func (b *Bubble) updateComponents(msg tea.Msg, cmds *[]tea.Cmd) {
 	var cmd tea.Cmd
 	dispatch := map[state.State]func(msg tea.Msg, cmds *[]tea.Cmd){
 		state.Query: func(msg tea.Msg, cmds *[]tea.Cmd) {
+			before := b.queryinput.GetInputValue()
 			b.queryinput, cmd = b.queryinput.Update(msg)
 			*cmds = append(*cmds, cmd)
+			if b.queryinput.GetInputValue() != before {
+				b.completeQuery(cmds)
+			}
 
 		},
 		state.Input: func(msg tea.Msg, cmds *[]tea.Cmd) {

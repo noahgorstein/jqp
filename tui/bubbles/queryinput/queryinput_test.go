@@ -46,3 +46,21 @@ func checkQueryBox(t *testing.T, view, label string, width int, visible string) 
 		t.Errorf("%s: query box does not show %q: %q", label, visible, view)
 	}
 }
+
+func TestCompletionOnlyAtEnd(t *testing.T) {
+	b := New(theme.Theme{})
+	b.SetWidth(40)
+	b.SetQuery(".us")
+	b.SetCompletions([]string{".user_count", ".users"})
+	b, _ = b.Update(tea.KeyPressMsg{Code: tea.KeyLeft})
+	if strings.Contains(ansi.Strip(b.View()), "ers") {
+		t.Errorf("cursor moved off the end: want the completion hidden:\n%s", b.View())
+	}
+	if b, _ = b.Update(tea.KeyPressMsg{Code: tea.KeyRight}); b.GetInputValue() != ".us" {
+		t.Fatalf("→ before the end gave %q; want it to move the cursor, taking nothing", b.GetInputValue())
+	}
+	b, _ = b.Update(tea.KeyPressMsg{Code: 'n', Mod: tea.ModCtrl})
+	if b, _ = b.Update(tea.KeyPressMsg{Code: tea.KeyRight}); b.GetInputValue() != ".users" {
+		t.Errorf("→ at the end gave %q; want .users, picked with ctrl+n", b.GetInputValue())
+	}
+}

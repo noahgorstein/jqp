@@ -15,6 +15,7 @@ type Bubble struct {
 	keys           keyMap
 	Styles         Styles
 	showInputPanel bool
+	completion     bool
 }
 
 func New(jqtheme theme.Theme) Bubble {
@@ -50,6 +51,9 @@ func (b Bubble) collectHelpBindings() []key.Binding {
 
 	switch b.state {
 	case state.Query:
+		if b.completion {
+			bindings = append(bindings, k.complete)
+		}
 		bindings = append(bindings, k.submit, k.history, k.section, k.copyQuery, toggleBinding, k.save)
 	case state.Running:
 		bindings = append(bindings, k.abort)
@@ -80,6 +84,12 @@ func (b Bubble) View() string {
 
 func (b *Bubble) SetState(mode state.State) {
 	b.state = mode
+}
+
+// SetCompletionShown says whether a key completion shows in the query box,
+// for the help to say how to accept it.
+func (b *Bubble) SetCompletionShown(shown bool) {
+	b.completion = shown
 }
 
 func (b *Bubble) SetInputPanelVisibility(visible bool) {
