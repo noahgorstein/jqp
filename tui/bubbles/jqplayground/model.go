@@ -7,6 +7,7 @@ import (
 
 	"github.com/noahgorstein/jqp/tui/bubbles/fileselector"
 	"github.com/noahgorstein/jqp/tui/bubbles/help"
+	"github.com/noahgorstein/jqp/tui/bubbles/historysearch"
 	"github.com/noahgorstein/jqp/tui/bubbles/inputdata"
 	"github.com/noahgorstein/jqp/tui/bubbles/output"
 	"github.com/noahgorstein/jqp/tui/bubbles/queryinput"
@@ -30,6 +31,7 @@ type Bubble struct {
 	help             help.Bubble
 	statusbar        statusbar.Bubble
 	fileselector     fileselector.Bubble
+	historysearch    historysearch.Bubble
 	results          []byte
 	resultChunks     []resultChunk
 	// failed counts the kept input lines the query failed on.
@@ -71,6 +73,11 @@ type Bubble struct {
 	sideways bool
 }
 
+// LoadHistory reads the queries kept in path and keeps new ones there.
+func (b *Bubble) LoadHistory(path string) {
+	b.queryinput.LoadHistory(path)
+}
+
 // Results returns the output of the query whose results are shown.
 func (b Bubble) Results() []byte {
 	return b.results
@@ -108,6 +115,7 @@ func New(input io.Reader, filename string, query string, jqtheme theme.Theme, in
 		help:             help.New(jqtheme),
 		statusbar:        sb,
 		fileselector:     fs,
+		historysearch:    historysearch.New(jqtheme),
 		theme:            jqtheme,
 		indent:           indent,
 		mouse:            mouse,

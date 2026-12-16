@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/noahgorstein/jqp/tui/bubbles/state"
@@ -173,5 +174,73 @@ func TestSaveCursorFollowsTerminalFocus(t *testing.T) {
 	b = update(t, b, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	if b.state != state.Save || !showsCursor(b.fileselector.View()) {
 		t.Fatal("focused again after leaving the save prompt, then reopened: want its cursor shown")
+	}
+}
+
+func TestCtrlRPicksQueryFromHistory(t *testing.T) {
+	b := newReady(t, true)
+	b.queryinput.LoadHistory("")
+	for _, query := range []string{".users[] | .name", "keys"} {
+		b.queryinput.SetQuery(query)
+		b.queryinput.RotateHistory()
+	}
+	b.queryinput.SetQuery(".draft")
+	b = update(t, b, tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
+	b = update(t, b, tea.PasteMsg{Content: "usnm"})
+	checkHistorySearchShown(t, b)
+	b = update(t, b, tea.KeyPressMsg{Code: tea.KeyEnter})
+	if b.state != state.Query || b.queryinput.GetInputValue() != ".users[] | .name" {
+		t.Fatalf("state %v, query %q after enter; want .users[] | .name in the query box, not run", b.state, b.queryinput.GetInputValue())
+	}
+	if got := strings.Join(b.queryinput.History(), " "); got != "keys .users[] | .name" {
+		t.Errorf("history %q; want it unchanged, as the query picked wasn't run", got)
+	}
+}
+
+func TestHistorySearchLeavesPanelsShown(t *testing.T) {
+	b := newReady(t, true)
+	b = update(t, b, tea.WindowSizeMsg{Width: 80, Height: 50})
+	b = update(t, b, tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
+	view := b.View().Content
+	if got, want := lipgloss.Height(b.historysearch.View()), historyHeight+lipgloss.Height(b.queryinput.View()); got != want {
+		t.Errorf("history search %d rows high; want %d, the query box's and 10 queries", got, want)
+	}
+	if got := lipgloss.Height(view); got != 50 {
+		t.Errorf("view %d rows high; want the 50 of the terminal", got)
+	}
+	if lipgloss.Height(b.output.View()) < 10 {
+		t.Errorf("output panel %d rows high; want it still shown below the search", lipgloss.Height(b.output.View()))
+	}
+}
+
+func TestEscFromHistorySearchKeepsQuery(t *testing.T) {
+	b := newReady(t, true)
+	b.queryinput.SetQuery(".draft")
+	b = update(t, b, tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
+	b = update(t, b, tea.PasteMsg{Content: "usnm"})
+	b = update(t, b, tea.KeyPressMsg{Code: tea.KeyEscape})
+	if b.state != state.Query || b.queryinput.GetInputValue() != ".draft" {
+		t.Fatalf("state %v, query %q after esc; want the query box back with .draft", b.state, b.queryinput.GetInputValue())
+	}
+}
+
+func checkHistorySearchShown(t *testing.T, b Bubble) {
+	t.Helper()
+	if b.state != state.History {
+		t.Fatalf("state %v after ctrl+r; want the history search", b.state)
+	}
+	if view := ansi.Strip(b.View().Content); strings.Contains(view, "jq >") || !strings.Contains(view, "back to query") {
+		t.Fatalf("want the search in the query box's place, and esc in the help:\n%s", view)
+	}
+}
+
+func TestSavedResultsLeaveHistorySearchOpen(t *testing.T) {
+	b := newReady(t, true)
+	b = update(t, b, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+	b = update(t, b, tea.KeyPressMsg{Code: tea.KeyEscape})
+	b = update(t, b, tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
+	b = update(t, b, copyResultsToClipboardMsg{})
+	if b.state != state.History {
+		t.Fatalf("state %v after the copy finished; want the history search still open", b.state)
 	}
 }

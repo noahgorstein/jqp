@@ -9,4 +9,5 @@ const (
 	Output
 	Save
 	Loading
+	History
 )

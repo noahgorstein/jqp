@@ -108,6 +108,7 @@ When standard output (stdout) is piped or redirected, set printResults in the co
 			return err
 		}
 		bubble.SetWrap(viper.GetBool(configKeysName.lineWrap))
+		bubble.LoadHistory(historyFile())
 		// With stdout piped or redirected, the UI is drawn on the terminal, and
 		// with printResults set the results are written to stdout on exit.
 		var opts []tea.ProgramOption

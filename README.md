@@ -113,7 +113,8 @@ These are the results shown in the output panel, the same ones `ctrl-s` saves. I
 | **Keybinding** | **Action** |
 |:---------------|:-----------|
 | `enter` | execute query |
-| `↑`/`↓` | cycle through query history |
+| `↑`/`↓` | cycle through [query history](#query-history) |
+| `ctrl-r` | search query history |
 | `ctrl-a` | go to beginning of line |
 | `ctrl-e` | go to end of line |
 | `←`/`ctrl-b` | move cursor one character to left |
@@ -122,6 +123,14 @@ These are the results shown in the output panel, the same ones `ctrl-s` saves. I
 | `ctrl-u` | delete text before cursor |
 | `ctrl-w` | delete word to left |
 | `ctrl-d` | delete character under cursor |
+
+### Query history
+
+Queries you run are kept in `~/.jqp_history`, so `↑` brings back queries from earlier runs too. `ctrl-r` searches them: type to filter by fuzzy match, as in fzf, `↑`/`↓` to pick one, and `enter` to put it in the query box, to edit or run. `esc` goes back to the query you were writing. Each query is kept once, where you last ran it, and the newest 512 are kept. Set `JQP_HISTFILE` to keep them in another file, or set it to an empty string to keep no history:
+
+```
+➜ export JQP_HISTFILE=~/.config/jqp/history
+```
 
 ### Input Preview and Output Mode
 
