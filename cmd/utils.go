@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 )
 
 func isInputFromPipe() bool {
@@ -26,8 +27,8 @@ func getFile() (*os.File, error) {
 	return file, nil
 }
 
-func fileExists(filepath string) bool {
-	info, e := os.Stat(filepath)
+func fileExists(path string) bool {
+	info, e := os.Stat(path)
 	if os.IsNotExist(e) {
 		return false
 	}
@@ -46,4 +47,17 @@ func finish(exitMessage string, results []byte, out io.Writer) error {
 	}
 	_, err := out.Write(results)
 	return err
+}
+
+// historyFile is where queries are kept between runs: $JQP_HISTFILE, or
+// ~/.jqp_history. JQP_HISTFILE set but empty keeps none.
+func historyFile() string {
+	if path, ok := os.LookupEnv("JQP_HISTFILE"); ok {
+		return path
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, ".jqp_history")
 }

@@ -14,6 +14,9 @@ type keyMap struct {
 	copyQuery   key.Binding
 	toggleInput key.Binding
 	wrap        key.Binding
+	history     key.Binding
+	pick        key.Binding
+	toQuery     key.Binding
 }
 
 var keys = keyMap{
@@ -41,6 +44,15 @@ var keys = keyMap{
 	save: key.NewBinding(
 		key.WithKeys("ctrl+s"),
 		key.WithHelp("ctrl+s", "save output")),
+	history: key.NewBinding(
+		key.WithKeys("ctrl+r"),
+		key.WithHelp("ctrl+r", "search history")),
+	pick: key.NewBinding(
+		key.WithKeys("enter"),
+		key.WithHelp("enter", "pick query")),
+	toQuery: key.NewBinding(
+		key.WithKeys("esc"),
+		key.WithHelp("esc", "back to query")),
 	copyQuery: key.NewBinding(
 		key.WithKeys("ctrl+y"),
 		key.WithHelp("ctrl+y", "copy query")),

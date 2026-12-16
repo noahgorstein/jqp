@@ -31,6 +31,16 @@ func (b Bubble) render() string {
 		inputoutput = []string{b.output.View()}
 	}
 
+	if b.state == state.History {
+		// The search takes the query box's place; the query is kept for esc.
+		return lipgloss.JoinVertical(
+			lipgloss.Left,
+			b.historysearch.View(),
+			lipgloss.JoinHorizontal(lipgloss.Top, inputoutput...),
+			b.statusbar.View(),
+			b.help.View())
+	}
+
 	if b.state == state.Save {
 		return lipgloss.JoinVertical(
 			lipgloss.Left,

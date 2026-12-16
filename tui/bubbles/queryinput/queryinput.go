@@ -3,6 +3,9 @@ package queryinput
 import (
 	"container/list"
 	"image/color"
+	"os"
+	"slices"
+	"strings"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
@@ -15,9 +18,13 @@ type Bubble struct {
 	Styles    Styles
 	textinput textinput.Model
 
-	history         *list.List
-	historyMaxLen   int
+	history       *list.List
+	historyMaxLen int
+	// historySelected is the query shown from history, or nil while
+	// browsing hasn't started.
 	historySelected *list.Element
+	// historyFile keeps queries between runs, if set.
+	historyFile string
 }
 
 func New(jqtheme theme.Theme) Bubble {
@@ -47,12 +54,91 @@ func (b Bubble) GetInputValue() string {
 	return b.textinput.Value()
 }
 
+// RotateHistory moves the query, as it is run, to the front of the history,
+// where each query is kept once, and adds it to the history file, unless
+// it is empty or was just run.
 func (b *Bubble) RotateHistory() {
-	b.history.PushFront(b.textinput.Value())
-	b.historySelected = b.history.Front()
+	query := b.textinput.Value()
+	b.historySelected = nil
+	if query == "" || (b.history.Len() > 0 && b.history.Front().Value == query) {
+		return
+	}
+	b.forget(query)
+	b.history.PushFront(query)
 	if b.history.Len() > b.historyMaxLen {
 		b.history.Remove(b.history.Back())
 	}
+	b.saveQuery(query)
+}
+
+// forget removes query from the history, where it is at most once.
+func (b *Bubble) forget(query string) {
+	for e := b.history.Front(); e != nil; e = e.Next() {
+		if e.Value == query {
+			b.history.Remove(e)
+			return
+		}
+	}
+}
+
+// History returns the queries run, newest first.
+func (b Bubble) History() []string {
+	queries := make([]string, 0, b.history.Len())
+	for e := b.history.Front(); e != nil; e = e.Next() {
+		queries = append(queries, e.Value.(string))
+	}
+	return queries
+}
+
+// LoadHistory reads the queries kept in path, newest last, and keeps the
+// queries run from now on there too. The file is only added to, so a query
+// run again is in it again: the newest of each is kept, and once the file
+// holds more queries than the history it is rewritten without the rest.
+// History is a convenience, so failing to read or save it doesn't stop jqp.
+func (b *Bubble) LoadHistory(path string) {
+	b.historyFile = path
+	data, err := os.ReadFile(path)
+	if path == "" || err != nil {
+		return
+	}
+	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+	queries := newestUnique(lines, b.historyMaxLen)
+	if len(lines) > b.historyMaxLen {
+		//nolint:gosec // path is the user's own history file, from JQP_HISTFILE
+		_ = os.WriteFile(path, []byte(strings.Join(queries, "\n")+"\n"), 0o600)
+	}
+	for _, query := range queries {
+		b.history.PushFront(query)
+	}
+}
+
+// newestUnique returns the newest maxLen different queries in lines, oldest
+// first, skipping empty lines.
+func newestUnique(lines []string, maxLen int) []string {
+	seen := map[string]bool{"": true}
+	var queries []string
+	for i := len(lines) - 1; i >= 0 && len(queries) < maxLen; i-- {
+		// A file edited on Windows may end lines with \r\n.
+		query := strings.TrimSuffix(lines[i], "\r")
+		if !seen[query] {
+			seen[query] = true
+			queries = append(queries, query)
+		}
+	}
+	slices.Reverse(queries)
+	return queries
+}
+
+func (b *Bubble) saveQuery(query string) {
+	if b.historyFile == "" || strings.Contains(query, "\n") {
+		return
+	}
+	f, err := os.OpenFile(b.historyFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	_, _ = f.WriteString(query + "\n")
 }
 
 func (Bubble) Init() tea.Cmd {
@@ -93,6 +179,7 @@ func (b Bubble) Update(msg tea.Msg) (Bubble, tea.Cmd) {
 
 func (b *Bubble) SetQuery(query string) {
 	b.textinput.SetValue(query)
+	b.textinput.CursorEnd()
 }
 
 func (b Bubble) updateKeyMsg(msg tea.KeyPressMsg) (Bubble, tea.Cmd) {
@@ -102,7 +189,7 @@ func (b Bubble) updateKeyMsg(msg tea.KeyPressMsg) (Bubble, tea.Cmd) {
 	case "down":
 		return b.handleKeyDown()
 	case "enter":
-		b.RotateHistory()
+		// Running the query adds it to the history.
 		return b, nil
 	default:
 		var cmd tea.Cmd
@@ -111,11 +198,15 @@ func (b Bubble) updateKeyMsg(msg tea.KeyPressMsg) (Bubble, tea.Cmd) {
 	}
 }
 
+// handleKeyUp shows the query run before the one shown, starting from the
+// newest one that isn't already in the box.
 func (b Bubble) handleKeyUp() (Bubble, tea.Cmd) {
-	if b.history.Len() == 0 {
-		return b, nil
+	n := b.history.Front()
+	if b.historySelected != nil {
+		n = b.historySelected.Next()
+	} else if n != nil && n.Value == b.textinput.Value() {
+		n = n.Next()
 	}
-	n := b.historySelected.Next()
 	if n != nil {
 		b.textinput.SetValue(n.Value.(string))
 		b.textinput.CursorEnd()
@@ -125,7 +216,7 @@ func (b Bubble) handleKeyUp() (Bubble, tea.Cmd) {
 }
 
 func (b Bubble) handleKeyDown() (Bubble, tea.Cmd) {
-	if b.history.Len() == 0 {
+	if b.historySelected == nil {
 		return b, nil
 	}
 	p := b.historySelected.Prev()

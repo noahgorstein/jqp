@@ -33,11 +33,32 @@ func totalHeight(bubbles ...interface{ View() string }) int {
 	return height
 }
 
+// wheelTarget is the component a message goes to: the focused one, but for
+// the wheel the panel under the pointer. The history search sits over the
+// panels, so it keeps the wheel.
+func (b Bubble) wheelTarget(msg tea.Msg) (state.State, bool) {
+	if wheel, isWheel := msg.(tea.MouseWheelMsg); isWheel && b.state != state.History {
+		return b.panelAt(wheel.Mouse())
+	}
+	return b.state, true
+}
+
+// historyHeight is the most rows the history search's list of queries
+// takes under the search, which is in the query box's place: 10 queries,
+// with borders.
+const historyHeight = 12
+
 func (b *Bubble) resizeBubbles() {
 	b.queryinput.SetWidth(b.width)
 	b.statusbar.SetSize(b.width)
 	b.help.SetWidth(b.width)
 	height := b.height
+	if b.state == state.History {
+		// The search sits over shortened panels, as fzf --height does.
+		list := min(historyHeight, (b.height-totalHeight(b.help, b.queryinput, b.statusbar))/2)
+		b.historysearch.SetSize(b.width, list+lipgloss.Height(b.queryinput.View()))
+		height -= list
+	}
 	if b.state == state.Save {
 		b.fileselector.SetSize(b.width)
 		height -= totalHeight(b.help, b.queryinput, b.statusbar, b.fileselector)
@@ -144,13 +165,21 @@ func (b *Bubble) queryStatus(lineErr error) tea.Cmd {
 }
 
 func (b *Bubble) handleWriteToFileMsg(_ writeToFileMsg, cmds *[]tea.Cmd) {
-	b.state = state.Query
+	b.leaveSave()
 	*cmds = append(*cmds, b.statusbar.NewStatusMessage(fmt.Sprintf("Successfully wrote results to file: %s", b.fileselector.GetInput()), true))
 	b.fileselector.SetInput(b.workingDirectory)
 }
 
+// leaveSave goes back to the query box once results are saved, unless
+// focus moved on while they were, such as to the history search.
+func (b *Bubble) leaveSave() {
+	if b.state == state.Save {
+		b.state = state.Query
+	}
+}
+
 func (b *Bubble) handleCopyResultsToClipboardMsg(cmds *[]tea.Cmd) {
-	b.state = state.Query
+	b.leaveSave()
 	*cmds = append(*cmds, b.statusbar.NewStatusMessage("Successfully copied results to system clipboard.", true))
 }
 
@@ -185,6 +214,7 @@ func (b *Bubble) handleKeyMsg(msg tea.KeyPressMsg, cmds *[]tea.Cmd) {
 		"ctrl+y":    func() { b.handleCtrlY(cmds) },
 		"ctrl+t":    b.handleCtrlT,
 		"ctrl+o":    b.handleCtrlO,
+		"ctrl+r":    func() { b.handleCtrlR(cmds) },
 	}
 	if handler, ok := keyHandlers[msg.String()]; ok {
 		handler()
@@ -273,7 +303,7 @@ func (b *Bubble) handleShiftTab() {
 }
 
 func (b *Bubble) handleEsc() {
-	if b.state == state.Save {
+	if b.state == state.Save || b.state == state.History {
 		b.state = state.Query
 	}
 }
@@ -334,6 +364,19 @@ func (b *Bubble) handleEnter(cmds *[]tea.Cmd) {
 	}
 	if b.state == state.Query {
 		b.executeQuery(cmds)
+	}
+	if query, ok := b.historysearch.Selected(); ok && b.state == state.History {
+		// The query picked is put in the query box, to edit or run.
+		b.queryinput.SetQuery(query)
+		b.state = state.Query
+	}
+}
+
+// handleCtrlR searches the queries run before, from the query box.
+func (b *Bubble) handleCtrlR(cmds *[]tea.Cmd) {
+	if b.state == state.Query {
+		b.state = state.History
+		*cmds = append(*cmds, b.historysearch.Open(b.queryinput.History()))
 	}
 }
 
@@ -414,7 +457,7 @@ func (b *Bubble) updateActiveComponent(cmds *[]tea.Cmd) {
 		b.setComponentBorderColors(b.theme.Inactive, b.theme.Primary, b.theme.Inactive)
 	case state.Output:
 		b.setComponentBorderColors(b.theme.Inactive, b.theme.Inactive, b.theme.Primary)
-	case state.Save:
+	case state.Save, state.History:
 		b.setComponentBorderColors(b.theme.Inactive, b.theme.Inactive, b.theme.Inactive)
 	default:
 		// No component border changes for unknown states
@@ -447,18 +490,18 @@ func (b *Bubble) updateComponents(msg tea.Msg, cmds *[]tea.Cmd) {
 			b.fileselector, cmd = b.fileselector.Update(msg)
 			*cmds = append(*cmds, cmd)
 		},
+		state.History: func(msg tea.Msg, cmds *[]tea.Cmd) {
+			b.historysearch, cmd = b.historysearch.Update(msg)
+			*cmds = append(*cmds, cmd)
+		},
 		state.Loading: func(msg tea.Msg, cmds *[]tea.Cmd) {
 			b.inputdata, cmd = b.inputdata.Update(msg)
 			*cmds = append(*cmds, cmd)
 		},
 	}
 
-	// The wheel scrolls the panel under the pointer, not the focused one,
-	// and a scrollbar drag the panel being dragged.
-	target, ok := b.state, true
-	if wheel, isWheel := msg.(tea.MouseWheelMsg); isWheel {
-		target, ok = b.panelAt(wheel.Mouse())
-	}
+	target, ok := b.wheelTarget(msg)
+	// A scrollbar drag goes to the panel being dragged.
 	if drag, isDrag := b.scrollbarMsg(msg); isDrag {
 		msg, target = drag, b.dragging
 	}
