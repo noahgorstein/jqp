@@ -12,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/noahgorstein/jqp/tui/keys"
 	"github.com/noahgorstein/jqp/tui/theme"
 )
 
@@ -28,6 +29,7 @@ type Bubble struct {
 	historyFile string
 	// completions complete the query, and show while the cursor is at its end.
 	completions []string
+	keys        keys.Map
 }
 
 func New(jqtheme theme.Theme) Bubble {
@@ -39,21 +41,39 @@ func New(jqtheme theme.Theme) Bubble {
 	ts.Cursor.Color = nil // reverse video in the terminal's own colors, as in v1
 	ti.SetStyles(ts)
 	ti.Prompt = lipgloss.NewStyle().Bold(true).Foreground(jqtheme.Secondary).Render("jq > ")
-	// A completion shows after the query, faint, and → or ctrl+f at the end
-	// accepts it, as in fish;
-	// ctrl+n and ctrl+p go through the others. Up and down are for history.
+	// A completion shows after the query, faint; its keys are the query
+	// box's own, set by SetKeys.
 	ti.ShowSuggestions = true
 	ti.KeyMap.AcceptSuggestion = key.NewBinding(key.WithDisabled())
-	ti.KeyMap.NextSuggestion = key.NewBinding(key.WithKeys("ctrl+n"))
-	ti.KeyMap.PrevSuggestion = key.NewBinding(key.WithKeys("ctrl+p"))
 
-	return Bubble{
+	b := Bubble{
 		Styles:    s,
 		textinput: ti,
 
 		history:       list.New(),
 		historyMaxLen: 512,
 	}
+	b.SetKeys(keys.Default())
+	return b
+}
+
+// SetKeys sets the query box's keys.
+func (b *Bubble) SetKeys(m keys.Map) {
+	b.keys = m
+	b.textinput.KeyMap.NextSuggestion = m.NextCompletion
+	b.textinput.KeyMap.PrevSuggestion = m.PrevCompletion
+}
+
+// Takes reports whether the query box takes msg, before keys for all of
+// jqp: to edit the query, browse history, or accept the completion shown.
+func (b Bubble) Takes(msg tea.KeyPressMsg) bool {
+	k := b.textinput.KeyMap
+	return key.Matches(msg, b.keys.PrevQuery, b.keys.NextQuery) ||
+		key.Matches(msg, b.keys.AcceptCompletion) && b.CompletionShown() ||
+		key.Matches(msg, k.CharacterForward, k.CharacterBackward, k.WordForward, k.WordBackward,
+			k.DeleteWordBackward, k.DeleteWordForward, k.DeleteAfterCursor, k.DeleteBeforeCursor,
+			k.DeleteCharacterBackward, k.DeleteCharacterForward, k.LineStart, k.LineEnd, k.Paste,
+			k.NextSuggestion, k.PrevSuggestion)
 }
 
 func (b *Bubble) SetBorderColor(c color.Color) {
@@ -179,7 +199,7 @@ func (b Bubble) View() string {
 func (b Bubble) Update(msg tea.Msg) (Bubble, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
-		if key.Matches(msg, acceptCompletion) && b.acceptCompletion() {
+		if key.Matches(msg, b.keys.AcceptCompletion) && b.acceptCompletion() {
 			return b, nil
 		}
 		return b.updateKeyMsg(msg)
@@ -210,9 +230,6 @@ func (b Bubble) atEnd() bool {
 	return b.textinput.Position() == len([]rune(b.textinput.Value()))
 }
 
-// acceptCompletion takes the completion shown, as in fish.
-var acceptCompletion = key.NewBinding(key.WithKeys("right", "ctrl+f"))
-
 // CompletionShown reports whether a completion shows after the query.
 func (b Bubble) CompletionShown() bool {
 	return b.atEnd() && len(b.textinput.CurrentSuggestion()) > len(b.textinput.Value())
@@ -236,12 +253,12 @@ func (b *Bubble) SetQuery(query string) {
 }
 
 func (b Bubble) updateKeyMsg(msg tea.KeyPressMsg) (Bubble, tea.Cmd) {
-	switch msg.String() {
-	case "up":
+	switch {
+	case key.Matches(msg, b.keys.PrevQuery):
 		return b.handleKeyUp()
-	case "down":
+	case key.Matches(msg, b.keys.NextQuery):
 		return b.handleKeyDown()
-	case "enter":
+	case key.Matches(msg, b.keys.Submit):
 		// Running the query adds it to the history.
 		return b, nil
 	default:

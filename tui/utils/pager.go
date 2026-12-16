@@ -4,10 +4,13 @@ import (
 	"math"
 	"strings"
 
+	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/noahgorstein/jqp/tui/keys"
 )
 
 // Pager shows Lines in a viewport, coloring only the lines on screen. The
@@ -21,13 +24,25 @@ type Pager struct {
 	start int
 	// grab is the row of the thumb a scrollbar drag holds it by.
 	grab int
+	// top and bottom are the keys that go to the top and bottom.
+	top, bottom key.Binding
 }
 
 // NewPager returns a pager showing text until it has lines.
 func NewPager(text string) Pager {
 	p := Pager{viewport: viewport.New()}
 	p.viewport.SetContent(text)
+	p.SetKeys(keys.Default())
 	return p
+}
+
+// SetKeys sets the keys that scroll the pager.
+func (p *Pager) SetKeys(m keys.Map) {
+	p.viewport.KeyMap = viewport.KeyMap{
+		Up: m.ScrollUp, Down: m.ScrollDown, Left: m.ScrollLeft, Right: m.ScrollRight,
+		PageUp: m.PageUp, PageDown: m.PageDown, HalfPageUp: m.HalfPageUp, HalfPageDown: m.HalfPageDown,
+	}
+	p.top, p.bottom = m.Top, m.Bottom
 }
 
 // SetText shows text instead of lines.
@@ -142,18 +157,18 @@ func (p *Pager) Update(msg tea.Msg, follow bool) (tea.Cmd, bool) {
 	return cmd, follow && p.AtBottom()
 }
 
-// jump goes to the top or bottom for g/G and home/end, and reports
-// whether msg was one of those keys and whether it went to the bottom.
+// jump goes to the top or bottom for their keys, and reports whether msg
+// was one of those keys and whether it went to the bottom.
 func (p *Pager) jump(msg tea.Msg) (jumped, toBottom bool) {
 	k, ok := msg.(tea.KeyPressMsg)
 	if !ok {
 		return false, false
 	}
-	switch k.String() {
-	case "g", "home":
+	switch {
+	case key.Matches(k, p.top):
 		p.GotoTop()
 		return true, false
-	case "G", "end":
+	case key.Matches(k, p.bottom):
 		p.GotoBottom()
 		return true, true
 	default:
