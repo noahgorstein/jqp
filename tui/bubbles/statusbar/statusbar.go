@@ -15,6 +15,8 @@ type Bubble struct {
 	// messageID numbers status messages, so only the latest one's timeout
 	// hides it.
 	messageID int
+	// failure is set while the message shown says something failed.
+	failure bool
 }
 
 func (Bubble) Init() tea.Cmd {
@@ -59,6 +61,7 @@ type statusMessageTimeoutMsg struct {
 }
 
 func (b *Bubble) NewStatusMessage(s string, success bool) tea.Cmd {
+	b.failure = !success
 	if success {
 		b.statusMessage = b.styles.successMessageStyle.Render(s)
 	} else {
@@ -72,4 +75,11 @@ func (b *Bubble) NewStatusMessage(s string, success bool) tea.Cmd {
 	return tea.Tick(b.StatusMessageLifetime, func(time.Time) tea.Msg {
 		return statusMessageTimeoutMsg{id}
 	})
+}
+
+// ClearFailure takes away the message shown if it says something failed.
+func (b *Bubble) ClearFailure() {
+	if b.failure {
+		b.statusMessage, b.failure = "", false
+	}
 }

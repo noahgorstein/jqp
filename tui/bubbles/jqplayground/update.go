@@ -97,6 +97,8 @@ func (b *Bubble) handleMessage(msg tea.Msg, cmds *[]tea.Cmd) {
 		b.handleQueryResultMsg(msg, cmds)
 	case completionMsg:
 		b.handleCompletion(msg)
+	case runOnTypeMsg:
+		b.handleRunOnType(msg, cmds)
 	case writeToFileMsg:
 		b.handleWriteToFileMsg(msg, cmds)
 	case copyResultsToClipboardMsg:
@@ -131,9 +133,22 @@ func (b *Bubble) handleQueryResultMsg(msg queryResultMsg, cmds *[]tea.Cmd) {
 	if msg.from > 0 {
 		return
 	}
-	b.state = state.Query
 	b.scrollNewResults()
-	*cmds = append(*cmds, b.queryStatus(msg.lineErr))
+	b.endRun(msg.lineErr, cmds)
+}
+
+// endRun says a query run with enter ran, and goes back to the query box.
+// A run made as the query is typed, says only why it failed, and
+// leaves focus where it is.
+func (b *Bubble) endRun(lineErr error, cmds *[]tea.Cmd) {
+	if b.state == state.Running || b.failed > 0 {
+		*cmds = append(*cmds, b.queryStatus(lineErr))
+	} else {
+		b.statusbar.ClearFailure()
+	}
+	if b.state == state.Running {
+		b.state = state.Query
+	}
 }
 
 // showResults replaces the results with a new query's, or adds results for
@@ -228,6 +243,7 @@ func (b *Bubble) handleKeyMsg(msg tea.KeyPressMsg, cmds *[]tea.Cmd) {
 		{k.ToggleInput, b.handleCtrlT},
 		{k.ToggleWrap, b.handleCtrlO},
 		{k.SearchHistory, func() { b.handleCtrlR(cmds) }},
+		{k.ToggleRunOnType, func() { b.toggleRunOnType(cmds) }},
 	} {
 		if key.Matches(msg, a.keys) {
 			a.run()
@@ -336,6 +352,8 @@ func (b *Bubble) scrollNewResults() {
 func (b *Bubble) executeQuery(cmds *[]tea.Cmd) {
 	query := b.queryinput.GetInputValue()
 	b.queryinput.RotateHistory()
+	// A run on type still pending for this query would only run it again.
+	b.ranOnType = query
 	b.state = state.Running
 	b.runQuery(cmds, query, 0)
 }
@@ -384,6 +402,7 @@ func (b *Bubble) handleEnter(cmds *[]tea.Cmd) {
 		// The query picked is put in the query box, to edit or run.
 		b.queryinput.SetQuery(query)
 		b.state = state.Query
+		b.scheduleRunOnType(cmds)
 	}
 }
 
@@ -514,7 +533,7 @@ func (b *Bubble) updateComponents(msg tea.Msg, cmds *[]tea.Cmd) {
 			b.queryinput, cmd = b.queryinput.Update(msg)
 			*cmds = append(*cmds, cmd)
 			if b.queryinput.GetInputValue() != before {
-				b.completeQuery(cmds)
+				b.queryChanged(cmds)
 			}
 
 		},

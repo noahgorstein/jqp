@@ -29,13 +29,13 @@ func TestWrapLabelFollowsToggle(t *testing.T) {
 
 func TestHelpShowsKeysSet(t *testing.T) {
 	m := keys.Default()
-	if err := m.Set(map[string][]string{"toggleWrap": {"ctrl+l"}, "scrollUp": {"k"}, "nextSection": {}}); err != nil {
+	if err := m.Set(map[string][]string{"toggleWrap": {"ctrl+g"}, "scrollUp": {"k"}, "nextSection": {}}); err != nil {
 		t.Fatal(err)
 	}
 	b := New(theme.Theme{})
 	b.SetKeys(m)
 	b.SetState(state.Output)
-	shows(t, b, "ctrl+l unwrap lines")
+	shows(t, b, "ctrl+g unwrap lines")
 	shows(t, b, "k/↓ scroll")
 	if view := ansi.Strip(b.View()); strings.Contains(view, "section") {
 		t.Errorf("help %q; want nextSection, unbound, left out", view)

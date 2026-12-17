@@ -20,16 +20,17 @@ import (
 // input and output panels.
 type Map struct {
 	// Global.
-	Quit          key.Binding
-	NextSection   key.Binding
-	PrevSection   key.Binding
-	Back          key.Binding
-	Submit        key.Binding
-	SaveOutput    key.Binding
-	CopyQuery     key.Binding
-	ToggleInput   key.Binding
-	ToggleWrap    key.Binding
-	SearchHistory key.Binding
+	Quit            key.Binding
+	NextSection     key.Binding
+	PrevSection     key.Binding
+	Back            key.Binding
+	Submit          key.Binding
+	SaveOutput      key.Binding
+	CopyQuery       key.Binding
+	ToggleInput     key.Binding
+	ToggleWrap      key.Binding
+	SearchHistory   key.Binding
+	ToggleRunOnType key.Binding
 
 	// Query box.
 	PrevQuery        key.Binding
@@ -58,16 +59,17 @@ func bind(keys ...string) key.Binding {
 // Default returns the keys jqp has unless they are set otherwise.
 func Default() Map {
 	return Map{
-		Quit:          bind("ctrl+c"),
-		NextSection:   bind("tab"),
-		PrevSection:   bind("shift+tab"),
-		Back:          bind("esc"),
-		Submit:        bind("enter"),
-		SaveOutput:    bind("ctrl+s"),
-		CopyQuery:     bind("ctrl+y"),
-		ToggleInput:   bind("ctrl+t"),
-		ToggleWrap:    bind("ctrl+o"),
-		SearchHistory: bind("ctrl+r"),
+		Quit:            bind("ctrl+c"),
+		NextSection:     bind("tab"),
+		PrevSection:     bind("shift+tab"),
+		Back:            bind("esc"),
+		Submit:          bind("enter"),
+		SaveOutput:      bind("ctrl+s"),
+		CopyQuery:       bind("ctrl+y"),
+		ToggleInput:     bind("ctrl+t"),
+		ToggleWrap:      bind("ctrl+o"),
+		SearchHistory:   bind("ctrl+r"),
+		ToggleRunOnType: bind("ctrl+l"),
 
 		PrevQuery:        bind("up"),
 		NextQuery:        bind("down"),
@@ -130,6 +132,7 @@ func (m *Map) actions() []action {
 		{"toggleInput", global, &m.ToggleInput},
 		{"toggleWrap", global, &m.ToggleWrap},
 		{"searchHistory", global, &m.SearchHistory},
+		{"toggleRunOnType", global, &m.ToggleRunOnType},
 		{"prevQuery", query, &m.PrevQuery},
 		{"nextQuery", query, &m.NextQuery},
 		{"acceptCompletion", accept, &m.AcceptCompletion},

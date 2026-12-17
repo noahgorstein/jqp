@@ -67,6 +67,10 @@ type Bubble struct {
 	// offset they cover up to; new NDJSON lines past it get the same query.
 	query     string
 	queriedTo int
+	// runOnType is set while the query runs as it is typed; ranOnType is the
+	// last query it ran.
+	runOnType bool
+	ranOnType string
 	// gen numbers query runs; only the latest run's results are used.
 	gen int
 	// scan decides the input's format.
