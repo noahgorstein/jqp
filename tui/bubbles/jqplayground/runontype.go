@@ -20,10 +20,9 @@ func (b *Bubble) SetRunOnType(on bool) {
 }
 
 // toggleRunOnType switches between running the query as it is typed and on
-// enter, running the query in the box when switched on.
+// enter. Switched on, it runs the query in the box, unless it already ran.
 func (b *Bubble) toggleRunOnType(cmds *[]tea.Cmd) {
 	b.SetRunOnType(!b.runOnType)
-	b.ranOnType = ""
 	if b.runOnType {
 		b.scheduleRunOnType(cmds)
 		*cmds = append(*cmds, b.statusbar.NewStatusMessage("Running the query as you type.", true))
@@ -51,9 +50,9 @@ func (b *Bubble) scheduleRunOnType(cmds *[]tea.Cmd) {
 // scheduled, is empty, or was the last one run. Runs as it is typed leave the
 // history alone: only queries run with enter are kept.
 func (b *Bubble) handleRunOnType(msg runOnTypeMsg, cmds *[]tea.Cmd) {
-	if !b.runOnType || msg.query == "" || msg.query != b.queryinput.GetInputValue() || msg.query == b.ranOnType {
+	if !b.runOnType || msg.query == "" || msg.query != b.queryinput.GetInputValue() || msg.query == b.lastRun {
 		return
 	}
-	b.ranOnType = msg.query
+	b.lastRun = msg.query
 	b.runQuery(cmds, msg.query, 0)
 }

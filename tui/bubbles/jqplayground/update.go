@@ -353,7 +353,7 @@ func (b *Bubble) executeQuery(cmds *[]tea.Cmd) {
 	query := b.queryinput.GetInputValue()
 	b.queryinput.RotateHistory()
 	// A run on type still pending for this query would only run it again.
-	b.ranOnType = query
+	b.lastRun = query
 	b.state = state.Running
 	b.runQuery(cmds, query, 0)
 }

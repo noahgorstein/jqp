@@ -62,7 +62,7 @@ func TestRunOnTypeSkipsWhatItNeedNotRun(t *testing.T) {
 	}
 }
 
-func TestToggleRunOnTypeQuery(t *testing.T) {
+func TestToggleRunOnType(t *testing.T) {
 	b := newReady(t, true)
 	b.queryinput.SetQuery(".a")
 	b = update(t, b, tea.KeyPressMsg{Code: 'l', Mod: tea.ModCtrl})
@@ -106,5 +106,16 @@ func TestEnterRunIsNotRunAgainOnType(t *testing.T) {
 	gen := b.gen
 	if b = update(t, b, runOnTypeMsg{".a"}); b.gen != gen {
 		t.Error("want enter's query not run again on type")
+	}
+}
+
+func TestTurningOnLeavesARunningQuery(t *testing.T) {
+	b := newReady(t, true)
+	b.queryinput.SetQuery(".a")
+	b = update(t, b, tea.KeyPressMsg{Code: tea.KeyEnter})
+	b = update(t, b, tea.KeyPressMsg{Code: 'l', Mod: tea.ModCtrl})
+	gen := b.gen
+	if b = update(t, b, runOnTypeMsg{".a"}); b.gen != gen {
+		t.Error("ctrl+l while .a runs: want .a left running, not run again")
 	}
 }
