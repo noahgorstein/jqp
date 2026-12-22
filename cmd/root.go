@@ -244,7 +244,7 @@ func Execute() error {
 	rootCmd.Flags().BoolVar(
 		&flags.runOnType,
 		flagsName.runOnType,
-		false, "run the query as you type, not only on enter (ctrl+l toggles it)")
+		false, "run the query as you type, not only on enter (ctrl+g toggles it)")
 
 	rootCmd.Flags().IntVar(
 		&flags.maxLines,

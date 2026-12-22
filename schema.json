@@ -678,7 +678,7 @@
                     ]
                 },
                 "toggleRunOnType": {
-                    "description": "Default: ctrl+l",
+                    "description": "Default: ctrl+g",
                     "allOf": [
                         {
                             "$ref": "#/definitions/keys"
@@ -810,7 +810,7 @@
         },
         "runOnType": {
             "title": "runOnType",
-            "description": "Run the query as you type, not only on enter. ctrl+l toggles it, and --run-on-type turns it on (defaults to false)\nhttps://github.com/noahgorstein/jqp?tab=readme-ov-file#run-on-type",
+            "description": "Run the query as you type, not only on enter. ctrl+g toggles it, and --run-on-type turns it on (defaults to false)\nhttps://github.com/noahgorstein/jqp?tab=readme-ov-file#run-on-type",
             "type": "boolean"
         }
     },

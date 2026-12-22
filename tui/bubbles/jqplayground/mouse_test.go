@@ -312,13 +312,13 @@ func TestTabTakesCompletionWhenBound(t *testing.T) {
 }
 
 func TestRemappedKeysAct(t *testing.T) {
-	b := withKeys(t, newReady(t, true), map[string][]string{"toggleWrap": {"ctrl+g"}, "searchHistory": {}})
+	b := withKeys(t, newReady(t, true), map[string][]string{"toggleWrap": {"ctrl+x"}, "searchHistory": {}})
 	b = update(t, b, tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl})
 	if b.noWrap {
 		t.Error("ctrl+o, unbound: want wrapping left on")
 	}
-	if b = update(t, b, tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl}); !b.noWrap {
-		t.Error("ctrl+g: want wrapping toggled off")
+	if b = update(t, b, tea.KeyPressMsg{Code: 'x', Mod: tea.ModCtrl}); !b.noWrap {
+		t.Error("ctrl+x: want wrapping toggled off")
 	}
 	if b = update(t, b, tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl}); b.state != state.Query {
 		t.Errorf("ctrl+r with searchHistory unbound: state %v; want the query", b.state)

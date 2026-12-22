@@ -66,15 +66,15 @@ func TestRunOnTypeSkipsWhatItNeedNotRun(t *testing.T) {
 func TestToggleRunOnType(t *testing.T) {
 	b := newReady(t, true)
 	b.queryinput.SetQuery(".a")
-	b = update(t, b, tea.KeyPressMsg{Code: 'l', Mod: tea.ModCtrl})
+	b = update(t, b, tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl})
 	if !b.runOnType {
-		t.Fatal("ctrl+l: want the query run as it is typed")
+		t.Fatal("ctrl+g: want the query run as it is typed")
 	}
-	if help := ansi.Strip(b.help.View()); !strings.Contains(help, "ctrl+l run on enter") {
-		t.Errorf("help %q; want ctrl+l to say it goes back to running on enter", help)
+	if help := ansi.Strip(b.help.View()); !strings.Contains(help, "ctrl+g run on enter") {
+		t.Errorf("help %q; want ctrl+g to say it goes back to running on enter", help)
 	}
-	if b = update(t, b, tea.KeyPressMsg{Code: 'l', Mod: tea.ModCtrl}); b.runOnType {
-		t.Error("ctrl+l again: want queries run on enter")
+	if b = update(t, b, tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl}); b.runOnType {
+		t.Error("ctrl+g again: want queries run on enter")
 	}
 }
 
@@ -114,10 +114,10 @@ func TestTurningOnLeavesARunningQuery(t *testing.T) {
 	b := newReady(t, true)
 	b.queryinput.SetQuery(".a")
 	b = update(t, b, tea.KeyPressMsg{Code: tea.KeyEnter})
-	b = update(t, b, tea.KeyPressMsg{Code: 'l', Mod: tea.ModCtrl})
+	b = update(t, b, tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl})
 	gen := b.gen
 	if b = update(t, b, runOnTypeMsg{".a"}); b.gen != gen {
-		t.Error("ctrl+l while .a runs: want .a left running, not run again")
+		t.Error("ctrl+g while .a runs: want .a left running, not run again")
 	}
 }
 
@@ -141,7 +141,7 @@ func TestRunOnTypeWaitsForInput(t *testing.T) {
 		t.Fatal(err)
 	}
 	b = update(t, b, tea.WindowSizeMsg{Width: 80, Height: 24})
-	b = update(t, b, tea.KeyPressMsg{Code: 'l', Mod: tea.ModCtrl})
+	b = update(t, b, tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl})
 	gen := b.gen
 	b = update(t, b, runOnTypeMsg{".a"})
 	if b.gen != gen {
@@ -154,7 +154,7 @@ func TestCanceledQueryRunsOnType(t *testing.T) {
 	b.queryinput.SetQuery(".a")
 	b = update(t, b, tea.KeyPressMsg{Code: tea.KeyEnter})
 	b = update(t, b, tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
-	b = update(t, b, tea.KeyPressMsg{Code: 'l', Mod: tea.ModCtrl})
+	b = update(t, b, tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl})
 	gen := b.gen
 	b = update(t, b, runOnTypeMsg{".a"})
 	if b.gen == gen {
