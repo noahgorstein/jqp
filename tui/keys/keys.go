@@ -69,7 +69,7 @@ func Default() Map {
 		ToggleInput:     bind("ctrl+t"),
 		ToggleWrap:      bind("ctrl+o"),
 		SearchHistory:   bind("ctrl+r"),
-		ToggleRunOnType: bind("ctrl+l"),
+		ToggleRunOnType: bind("ctrl+g"),
 
 		PrevQuery:        bind("up"),
 		NextQuery:        bind("down"),

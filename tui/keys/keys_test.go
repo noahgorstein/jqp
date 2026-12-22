@@ -18,12 +18,12 @@ func TestDefaultsCheck(t *testing.T) {
 func TestSetReplacesDefaults(t *testing.T) {
 	m := Default()
 	// Viper gives the config's keys in lower case.
-	if err := m.Set(map[string][]string{"togglewrap": {"ctrl+g"}}); err != nil {
+	if err := m.Set(map[string][]string{"togglewrap": {"ctrl+x"}}); err != nil {
 		t.Fatal(err)
 	}
-	ctrlG, ctrlO := tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl}, tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl}
-	if !key.Matches(ctrlG, m.ToggleWrap) || key.Matches(ctrlO, m.ToggleWrap) {
-		t.Error("want ctrl+g, in place of ctrl+o, to toggle wrapping")
+	ctrlX, ctrlO := tea.KeyPressMsg{Code: 'x', Mod: tea.ModCtrl}, tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl}
+	if !key.Matches(ctrlX, m.ToggleWrap) || key.Matches(ctrlO, m.ToggleWrap) {
+		t.Error("want ctrl+x, in place of ctrl+o, to toggle wrapping")
 	}
 }
 
@@ -42,7 +42,7 @@ func TestSetErrors(t *testing.T) {
 		bindings map[string][]string
 		want     string
 	}{
-		{map[string][]string{"wrap": {"ctrl+g"}}, `no action "wrap"`},
+		{map[string][]string{"wrap": {"ctrl+x"}}, `no action "wrap"`},
 		{map[string][]string{"toggleWrap": {"w"}}, `toggleWrap: "w" would be typed`},
 		{map[string][]string{"copyQuery": {"space"}}, `"space" would be typed`},
 		{map[string][]string{"toggleWrap": {"ctrl+r"}}, `"ctrl+r" is bound to both toggleWrap and searchHistory`},
