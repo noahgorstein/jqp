@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/noahgorstein/jqp/tui/bubbles/state"
+	"github.com/noahgorstein/jqp/tui/theme"
 )
 
 func newRunOnType(t *testing.T, query string) Bubble {
@@ -117,5 +118,46 @@ func TestTurningOnLeavesARunningQuery(t *testing.T) {
 	gen := b.gen
 	if b = update(t, b, runOnTypeMsg{".a"}); b.gen != gen {
 		t.Error("ctrl+l while .a runs: want .a left running, not run again")
+	}
+}
+
+func TestRunOnTypeLeavesOtherFailures(t *testing.T) {
+	b := newRunOnType(t, ".a")
+	b = update(t, b, runOnTypeMsg{".a"})
+	gen := b.gen
+	b = update(t, b, errorMsg{error: errors.New("open /nope/out.json: no such file or directory")})
+	if !strings.Contains(ansi.Strip(b.statusbar.View()), "no such file") {
+		t.Fatal("save error not shown")
+	}
+	b = update(t, b, withGen(withQuery(result("1", 0, 7), ".a"), gen))
+	if !strings.Contains(ansi.Strip(b.statusbar.View()), "no such file") {
+		t.Errorf("status %q; want the save error kept once the query runs", ansi.Strip(b.statusbar.View()))
+	}
+}
+
+func TestRunOnTypeWaitsForInput(t *testing.T) {
+	b, err := New(strings.NewReader(""), "STDIN", ".a", theme.Theme{}, 0, 0, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b = update(t, b, tea.WindowSizeMsg{Width: 80, Height: 24})
+	b = update(t, b, tea.KeyPressMsg{Code: 'l', Mod: tea.ModCtrl})
+	gen := b.gen
+	b = update(t, b, runOnTypeMsg{".a"})
+	if b.gen != gen {
+		t.Errorf("state %v; want .a not run before input arrives", b.state)
+	}
+}
+
+func TestCanceledQueryRunsOnType(t *testing.T) {
+	b := newReady(t, true)
+	b.queryinput.SetQuery(".a")
+	b = update(t, b, tea.KeyPressMsg{Code: tea.KeyEnter})
+	b = update(t, b, tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
+	b = update(t, b, tea.KeyPressMsg{Code: 'l', Mod: tea.ModCtrl})
+	gen := b.gen
+	b = update(t, b, runOnTypeMsg{".a"})
+	if b.gen == gen {
+		t.Errorf("results for %q; want .a, canceled, run once turned on", b.query)
 	}
 }

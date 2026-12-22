@@ -15,8 +15,8 @@ type Bubble struct {
 	// messageID numbers status messages, so only the latest one's timeout
 	// hides it.
 	messageID int
-	// failure is set while the message shown says something failed.
-	failure bool
+	// queryFailure is set while the message shown says why a query failed.
+	queryFailure bool
 }
 
 func (Bubble) Init() tea.Cmd {
@@ -61,7 +61,6 @@ type statusMessageTimeoutMsg struct {
 }
 
 func (b *Bubble) NewStatusMessage(s string, success bool) tea.Cmd {
-	b.failure = !success
 	if success {
 		b.statusMessage = b.styles.successMessageStyle.Render(s)
 	} else {
@@ -70,6 +69,7 @@ func (b *Bubble) NewStatusMessage(s string, success bool) tea.Cmd {
 
 	// Each message's timeout ends after the message's lifetime; a newer
 	// message's ID makes an older timeout do nothing.
+	b.queryFailure = false
 	b.messageID++
 	id := b.messageID
 	return tea.Tick(b.StatusMessageLifetime, func(time.Time) tea.Msg {
@@ -77,9 +77,17 @@ func (b *Bubble) NewStatusMessage(s string, success bool) tea.Cmd {
 	})
 }
 
-// ClearFailure takes away the message shown if it says something failed.
-func (b *Bubble) ClearFailure() {
-	if b.failure {
-		b.statusMessage, b.failure = "", false
+// NewQueryFailure shows why a query failed, until ClearQueryFailure.
+func (b *Bubble) NewQueryFailure(s string) tea.Cmd {
+	cmd := b.NewStatusMessage(s, false)
+	b.queryFailure = true
+	return cmd
+}
+
+// ClearQueryFailure takes away the message shown if it says why a query
+// failed, leaving any other message.
+func (b *Bubble) ClearQueryFailure() {
+	if b.queryFailure {
+		b.statusMessage, b.queryFailure = "", false
 	}
 }

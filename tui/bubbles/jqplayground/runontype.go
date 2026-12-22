@@ -4,6 +4,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/noahgorstein/jqp/tui/bubbles/state"
 )
 
 // typeDelay is how long the query must stay unchanged before it is run,
@@ -46,13 +48,20 @@ func (b *Bubble) scheduleRunOnType(cmds *[]tea.Cmd) {
 	*cmds = append(*cmds, tea.Tick(typeDelay, func(time.Time) tea.Msg { return runOnTypeMsg{query} }))
 }
 
-// handleRunOnType runs the query in the box, unless it changed since msg was
-// scheduled, is empty, or was the last one run. Runs as it is typed leave the
-// history alone: only queries run with enter are kept.
+// handleRunOnType runs the query in the box, unless input is still loading
+// or the query changed since msg was scheduled, is empty, or was the last one
+// run. Runs as it is typed leave the history alone: only queries run with
+// enter are kept.
 func (b *Bubble) handleRunOnType(msg runOnTypeMsg, cmds *[]tea.Cmd) {
-	if !b.runOnType || msg.query == "" || msg.query != b.queryinput.GetInputValue() || msg.query == b.lastRun {
+	if !b.runOnType || b.state == state.Loading || !b.isNewQuery(msg.query) {
 		return
 	}
 	b.lastRun = msg.query
 	b.runQuery(cmds, msg.query, 0)
+}
+
+// isNewQuery reports whether query, not empty, is still in the box and wasn't
+// the last one run.
+func (b *Bubble) isNewQuery(query string) bool {
+	return query != "" && query == b.queryinput.GetInputValue() && query != b.lastRun
 }
