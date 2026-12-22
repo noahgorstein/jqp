@@ -126,7 +126,7 @@ func (p *Pager) GotoBottom() {
 
 func (p *Pager) SetSize(width, height int) {
 	p.viewport.SetWidth(width)
-	p.viewport.SetHeight(height)
+	p.viewport.SetHeight(max(0, height))
 	p.scrollTo(p.YOffset())
 }
 

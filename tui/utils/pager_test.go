@@ -196,3 +196,25 @@ func TestRewrapKeepsPlace(t *testing.T) {
 		}
 	}
 }
+
+// TestPagerInTinyPanel checks that a panel with no room for any line, which
+// a very short terminal gives it, can still be given lines and scrolled.
+func TestPagerInTinyPanel(t *testing.T) {
+	for height := 0; height >= -6; height-- {
+		var l Lines
+		l.Append(numbered(100), 40, NewHighlighter(nil))
+		p := NewPager("")
+		p.SetSize(40, height)
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					t.Errorf("height %d: %v", height, r)
+				}
+			}()
+			p.SetLines(l, 0, true)
+			p.GotoBottom()
+			p.GotoTop()
+			_ = p.View(Highlighter{})
+		}()
+	}
+}
