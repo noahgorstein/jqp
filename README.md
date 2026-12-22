@@ -61,6 +61,7 @@ Flags:
   -f, --file string     path to the input JSON file
   -h, --help            help for jqp
       --max-lines int   keep at most this many NDJSON lines from stdin, dropping the oldest (0 keeps all) (default 100000)
+      --run-on-type     run the query as you type, not only on enter (ctrl+l toggles it)
   -t, --theme string    jqp theme
   -v, --version         version for jqp
 ```
@@ -106,6 +107,7 @@ These are the results shown in the output panel, the same ones `ctrl-s` saves. I
 | `ctrl-s` | save output to file (copy to clipboard if file not specified) |
 | `ctrl-t` | toggle showing/hiding input panel |
 | `ctrl-o` | toggle wrapping long lines; unwrapped, they are cut at the panel's edge |
+| `ctrl-l` | toggle running the query as you type ([run on type](#run-on-type)) |
 | `ctrl-c` | quit program / kill long-running query |
 
 ### Query Mode
@@ -125,6 +127,10 @@ These are the results shown in the output panel, the same ones `ctrl-s` saves. I
 | `ctrl-u` | delete text before cursor |
 | `ctrl-w` | delete word to left |
 | `ctrl-d` | delete character under cursor |
+
+### Run on type
+
+Press `ctrl-l`, or start `jqp` with `--run-on-type`, and the query runs as you type, a moment after you stop, in place of a run still going. Results stay as they were while the query is half written and doesn't parse, and the status bar says why. Only queries you run with `enter` are kept in the [history](#query-history). Set `runOnType: true` in the [configuration file](#configuration) to start every session this way.
 
 ### Query history
 
@@ -165,7 +171,7 @@ Move an action to another key, or give it several:
 
 ```yaml
 keys:
-  toggleWrap: [ctrl+l]          # in place of ctrl+o
+  toggleWrap: [ctrl+g]          # in place of ctrl+o
   saveOutput: [ctrl+s, f2]
   quit: [ctrl+c, ctrl+q]
 ```
@@ -210,6 +216,7 @@ Keys are written as `ctrl+a`, `alt+b`, `shift+tab`, `f1`, `pgup`, `space`, `ente
 | `toggleInput` | `ctrl+t` |
 | `toggleWrap` | `ctrl+o` |
 | `searchHistory` | `ctrl+r` |
+| `toggleRunOnType` | `ctrl+l` |
 | `prevQuery` / `nextQuery` | `up` / `down` |
 | `acceptCompletion` | `right`, `ctrl+f` |
 | `nextCompletion` / `prevCompletion` | `ctrl+n` / `ctrl+p` |
@@ -241,6 +248,7 @@ mouse: false # turn off mouse support (defaults to true)
 lineWrap: false # cut long lines at the panel's edge instead of wrapping them (defaults to true)
 printResults: true # write the query's results to STDOUT on quit when it is piped (defaults to false)
 maxLines: 50000 # newest NDJSON lines kept from STDIN (defaults to 100000; 0 keeps all)
+runOnType: true # run the query as you type, not only on enter (defaults to false)
 keys: # bind actions to other keys; see Changing keybindings
   acceptCompletion: [tab, right]
 ```

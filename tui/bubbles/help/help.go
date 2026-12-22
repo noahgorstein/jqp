@@ -18,6 +18,7 @@ type Bubble struct {
 	showInputPanel bool
 	completion     bool
 	wrap           bool
+	runOnType      bool
 }
 
 func New(jqtheme theme.Theme) Bubble {
@@ -59,7 +60,12 @@ func (b Bubble) collectHelpBindings() []key.Binding {
 		if b.completion {
 			bindings = append(bindings, item(k.AcceptCompletion, "complete"))
 		}
-		bindings = append(bindings, item(k.Submit, "submit query"), item(k.SearchHistory, "search history"), section, copyQuery, toggle, save)
+		runText := "run as you type"
+		if b.runOnType {
+			runText = "run on enter"
+		}
+		bindings = append(bindings, item(k.Submit, "submit query"), item(k.ToggleRunOnType, runText),
+			item(k.SearchHistory, "search history"), section, copyQuery, toggle, save)
 	case state.Running:
 		bindings = append(bindings, item(k.Quit, "abort running query"))
 	case state.Input, state.Output:
@@ -74,6 +80,11 @@ func (b Bubble) collectHelpBindings() []key.Binding {
 		// No additional bindings for unknown states
 	}
 	return bindings
+}
+
+// SetRunOnType labels the run on type key with what pressing it does next.
+func (b *Bubble) SetRunOnType(on bool) {
+	b.runOnType = on
 }
 
 // SetKeys sets the keys the help shows.

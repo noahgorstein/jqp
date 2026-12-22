@@ -116,6 +116,11 @@ When standard output (stdout) is piped or redirected, set printResults in the co
 		}
 		bubble.SetWrap(viper.GetBool(configKeysName.lineWrap))
 		bubble.SetKeys(keymap)
+		// runOnType runs the query as it is typed; the flag takes precedence.
+		if !cmd.Flags().Changed(flagsName.runOnType) {
+			flags.runOnType = viper.GetBool(configKeysName.runOnType)
+		}
+		bubble.SetRunOnType(flags.runOnType)
 		bubble.LoadHistory(historyFile())
 		// With stdout piped or redirected, the UI is drawn on the terminal, and
 		// with printResults set the results are written to stdout on exit.
@@ -179,11 +184,13 @@ func initConfig() {
 var flags struct {
 	filepath, theme string
 	maxLines        int
+	runOnType       bool
 }
 
 var flagsName = struct {
-	file, fileShort, theme, themeShort, maxLines string
+	file, fileShort, theme, themeShort, maxLines, runOnType string
 }{
+	runOnType:  "run-on-type",
 	maxLines:   "max-lines",
 	file:       "file",
 	fileShort:  "f",
@@ -201,7 +208,9 @@ var configKeysName = struct {
 	printResults   string
 	maxLines       string
 	keys           string
+	runOnType      string
 }{
+	runOnType:      "runOnType",
 	keys:           "keys",
 	maxLines:       "maxLines",
 	themeName:      "theme.name",
@@ -231,6 +240,11 @@ func Execute() error {
 		flagsName.theme,
 		flagsName.themeShort,
 		"", "jqp theme")
+
+	rootCmd.Flags().BoolVar(
+		&flags.runOnType,
+		flagsName.runOnType,
+		false, "run the query as you type, not only on enter (ctrl+l toggles it)")
 
 	rootCmd.Flags().IntVar(
 		&flags.maxLines,

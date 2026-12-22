@@ -97,6 +97,8 @@ func (b *Bubble) handleMessage(msg tea.Msg, cmds *[]tea.Cmd) {
 		b.handleQueryResultMsg(msg, cmds)
 	case completionMsg:
 		b.handleCompletion(msg)
+	case runOnTypeMsg:
+		b.handleRunOnType(msg, cmds)
 	case writeToFileMsg:
 		b.handleWriteToFileMsg(msg, cmds)
 	case copyResultsToClipboardMsg:
@@ -119,10 +121,7 @@ func (b *Bubble) handleQueryResultMsg(msg queryResultMsg, cmds *[]tea.Cmd) {
 	b.cancel = nil
 	defer b.catchUp(cmds)
 	if msg.err != nil {
-		if msg.from > 0 {
-			b.queriedTo = msg.to
-		}
-		b.handleErrorMsg(errorMsg{error: msg.err}, cmds)
+		b.queryFailed(msg, cmds)
 		return
 	}
 	b.query, b.queriedTo = msg.query, msg.to
@@ -131,9 +130,22 @@ func (b *Bubble) handleQueryResultMsg(msg queryResultMsg, cmds *[]tea.Cmd) {
 	if msg.from > 0 {
 		return
 	}
-	b.state = state.Query
 	b.scrollNewResults()
-	*cmds = append(*cmds, b.queryStatus(msg.lineErr))
+	b.endRun(msg.lineErr, cmds)
+}
+
+// endRun says a query run with enter ran, and goes back to the query box.
+// A run made as the query is typed, says only why it failed, and
+// leaves focus where it is.
+func (b *Bubble) endRun(lineErr error, cmds *[]tea.Cmd) {
+	if b.state == state.Running || b.failed > 0 {
+		*cmds = append(*cmds, b.queryStatus(lineErr))
+	} else {
+		b.statusbar.ClearQueryFailure()
+	}
+	if b.state == state.Running {
+		b.state = state.Query
+	}
 }
 
 // showResults replaces the results with a new query's, or adds results for
@@ -160,10 +172,21 @@ func (b *Bubble) addResults(parts []resultPart) {
 	b.output.SetFailed(b.failed)
 }
 
+// queryFailed says why a query failed, leaving the results shown as they were.
+func (b *Bubble) queryFailed(msg queryResultMsg, cmds *[]tea.Cmd) {
+	if msg.from > 0 {
+		b.queriedTo = msg.to
+	}
+	if b.state == state.Running {
+		b.state = state.Query
+	}
+	*cmds = append(*cmds, b.statusbar.NewQueryFailure(msg.err.Error()))
+}
+
 // queryStatus says a new query ran, or why it failed on the lines kept.
 func (b *Bubble) queryStatus(lineErr error) tea.Cmd {
 	if b.failed > 0 {
-		return b.statusbar.NewStatusMessage(fmt.Sprintf("Query failed on %d lines, first: %v", b.failed, lineErr), false)
+		return b.statusbar.NewQueryFailure(fmt.Sprintf("Query failed on %d lines, first: %v", b.failed, lineErr))
 	}
 	return b.statusbar.NewStatusMessage("Successfully executed query.", true)
 }
@@ -228,6 +251,7 @@ func (b *Bubble) handleKeyMsg(msg tea.KeyPressMsg, cmds *[]tea.Cmd) {
 		{k.ToggleInput, b.handleCtrlT},
 		{k.ToggleWrap, b.handleCtrlO},
 		{k.SearchHistory, func() { b.handleCtrlR(cmds) }},
+		{k.ToggleRunOnType, func() { b.toggleRunOnType(cmds) }},
 	} {
 		if key.Matches(msg, a.keys) {
 			a.run()
@@ -249,6 +273,8 @@ func (b *Bubble) handleCtrlC(cmds *[]tea.Cmd) {
 		b.cancel()
 		b.cancel = nil
 		b.gen++
+		// The canceled query never ran, so a run on type may run it.
+		b.lastRun = ""
 		// The canceled query may have replaced a run for new lines.
 		b.catchUp(cmds)
 	}
@@ -336,6 +362,8 @@ func (b *Bubble) scrollNewResults() {
 func (b *Bubble) executeQuery(cmds *[]tea.Cmd) {
 	query := b.queryinput.GetInputValue()
 	b.queryinput.RotateHistory()
+	// A run on type still pending for this query would only run it again.
+	b.lastRun = query
 	b.state = state.Running
 	b.runQuery(cmds, query, 0)
 }
@@ -384,6 +412,7 @@ func (b *Bubble) handleEnter(cmds *[]tea.Cmd) {
 		// The query picked is put in the query box, to edit or run.
 		b.queryinput.SetQuery(query)
 		b.state = state.Query
+		b.scheduleRunOnType(cmds)
 	}
 }
 
@@ -514,7 +543,7 @@ func (b *Bubble) updateComponents(msg tea.Msg, cmds *[]tea.Cmd) {
 			b.queryinput, cmd = b.queryinput.Update(msg)
 			*cmds = append(*cmds, cmd)
 			if b.queryinput.GetInputValue() != before {
-				b.completeQuery(cmds)
+				b.queryChanged(cmds)
 			}
 
 		},
